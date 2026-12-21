@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         })
         hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=42f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(100,-1)})
         root.addView(hero)
-        dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Технологические операции",{partsPage()})
+        dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
         title("Статистика базы")
         val partCount=db.parts().size; val toolCount=db.allTools().size
@@ -185,23 +185,77 @@ class MainActivity : Activity() {
     private fun partPage(partId: Long) {
         selectedPartId=partId
         val p=db.parts().firstOrNull { it.id==partId } ?: return partsPage()
-        scrollPage(); title("${p.code} — ${p.name}")
+        scrollPage()
+        title("ДЕТАЛЬ")
+        text("${p.code} — ${p.name}")
+        if(p.material.isNotBlank()) text("Материал: ${p.material}")
+        btn("＋ Добавить операцию к этой детали") { addOperationDialog(partId) }
+        btn("Открыть технологическую структуру детали") { structurePage(partId) }
         btn("Изменить деталь") { editPartPage(p.id) }
         btn("Удалить деталь") { AlertDialog.Builder(this).setTitle("Удалить деталь?").setMessage("Будут удалены её операции и привязки инструментов.").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deletePart(partId); partsPage() }.show() }
-        title("Операции")
-        val opName=input("Название / номер операции")
-        btn("Добавить операцию") {
-            if(opName.text.isNotBlank()) { db.addOperation(partId,opName.text.toString()); partPage(partId) } else toast("Введите операцию")
+        title("ОПЕРАЦИИ ЭТОЙ ДЕТАЛИ")
+        val ops=db.operations(partId)
+        if(ops.isEmpty()) text("Операций пока нет. Нажмите «Добавить операцию к этой детали».")
+        ops.forEach { op ->
+            btn("⚙  ${op.name}  ·  Назначить инструменты") { operationPage(op.id,partId) }
+            val assigned=db.toolsForOperation(op.id)
+            text(if(assigned.isEmpty()) "Инструменты ещё не назначены" else "Назначено инструментов: ${assigned.size}")
         }
-        db.operations(partId).forEach { op -> btn(op.name) { operationPage(op.id,partId) } }
-        text("Инструменты детали:")
-        db.toolsForPart(partId).forEach { text("• $it") }
+        title("Сводка по инструментам детали")
+        val usages=db.toolsForPart(partId)
+        if(usages.isEmpty()) text("Пока нет назначенных инструментов.")
+        else usages.forEach { text("• $it") }
         btn("Назад к деталям") { partsPage() }
+    }
+    private fun addOperationDialog(partId:Long) {
+        val field=EditText(this).apply { hint="Например: 010 — Токарная"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Новая операция для детали").setMessage("Операция будет создана внутри выбранной детали.")
+            .setView(field).setNegativeButton("Отмена",null).setPositiveButton("Создать") { _,_ ->
+                val name=field.text.toString().trim()
+                if(name.isBlank()) toast("Введите название операции")
+                else { db.addOperation(partId,name); toast("Операция добавлена к детали"); partPage(partId) }
+            }.show()
+    }
+    private fun structurePage(initialPartId:Long=selectedPartId) {
+        scrollPage()
+        title("ТЕХНОЛОГИЧЕСКАЯ СТРУКТУРА")
+        text("Порядок работы: 1. Выберите деталь. 2. Создайте операцию. 3. Откройте операцию и назначьте инструменты из общей базы.")
+        val parts=db.parts()
+        if(parts.isEmpty()) {
+            text("Сначала создайте хотя бы одну деталь.")
+            btn("＋ Создать деталь") { partsPage() }
+            return
+        }
+        val index=parts.indexOfFirst { it.id==initialPartId }.let { if(it>=0) it else 0 }
+        val picker=Spinner(this)
+        picker.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,parts.map{"${it.code} — ${it.name}"})
+        picker.setSelection(index)
+        root.addView(picker)
+        btn("Показать выбранную деталь") { selectedPartId=parts[picker.selectedItemPosition].id; structurePage(selectedPartId) }
+        val part=parts[index]
+        selectedPartId=part.id
+        title("Операции детали: ${part.code}")
+        btn("＋ Создать операцию для выбранной детали") { addOperationDialog(part.id) }
+        val ops=db.operations(part.id)
+        if(ops.isEmpty()) text("Для этой детали пока нет операций.")
+        ops.forEach { op ->
+            val count=db.toolsForOperation(op.id).size
+            btn("⚙  ${op.name}  ·  Инструментов: $count  ·  Открыть") { operationPage(op.id,part.id) }
+        }
+        btn("＋ Создать новую деталь") { partsPage() }
+        btn("Главное меню") { home() }
     }
     private fun operationPage(opId: Long, partId: Long) {
         selectedOpId=opId
         val op=db.operations(partId).firstOrNull { it.id==opId } ?: return partPage(partId)
-        scrollPage(); title("Инструменты: ${op.name}")
+        scrollPage()
+        title("ОПЕРАЦИЯ: ${op.name}")
+        val parentPart=db.parts().firstOrNull{it.id==partId}
+        text("Деталь: ${parentPart?.code ?: ""} — ${parentPart?.name ?: ""}")
+        btn("＋ Назначить инструмент из общей базы") { chooseToolForOperation(opId,partId) }
+        btn("＋ Создать карточку инструмента и сразу назначить") {
+            createAndAttachTool(opId,partId)
+        }
         btn("Изменить название операции") { editOperationPage(opId,partId) }
         btn("Удалить операцию") { AlertDialog.Builder(this).setTitle("Удалить операцию?").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deleteOperation(opId); partPage(partId) }.show() }
         val toolName=input("Наименование инструмента")
@@ -228,7 +282,6 @@ class MainActivity : Activity() {
                     }.show()
             }
         }
-        btn("Добавить существующий инструмент из общей базы") { chooseToolForOperation(opId,partId) }
         btn("Открыть общую базу инструментов") { toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
     }
@@ -249,6 +302,28 @@ class MainActivity : Activity() {
         title("Карточки: ${items.size}")
         if(items.isEmpty()) text("В базе пока нет инструментов.")
         items.forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+    }
+    private fun createAndAttachTool(opId:Long,partId:Long) {
+        scrollPage()
+        title("НОВЫЙ ИНСТРУМЕНТ ДЛЯ ОПЕРАЦИИ")
+        val name=input("Наименование инструмента")
+        val article=input("Артикул")
+        val maker=input("Производитель (обязательно)")
+        val designation=input("Обозначение")
+        val life=input("Стойкость, деталей на инструмент",true)
+        val note=input("Техническая информация (необязательно)")
+        btn("Сохранить карточку и назначить операции") {
+            val durability=life.text.toString().toIntOrNull() ?: 0
+            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || durability<=0) {
+                toast("Заполните наименование, артикул, производителя и стойкость больше нуля")
+            } else {
+                val id=db.saveTool(null,name.text.toString(),durability,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
+                db.attachToolToOperation(opId,id,durability)
+                toast("Инструмент сохранён в общей базе и назначен выбранной операции")
+                operationPage(opId,partId)
+            }
+        }
+        btn("Отмена") { operationPage(opId,partId) }
     }
     private fun chooseToolForOperation(opId:Long,partId:Long) {
         val items=db.allTools()
