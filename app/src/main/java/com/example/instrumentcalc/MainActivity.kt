@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.*
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -31,14 +34,23 @@ class MainActivity : Activity() {
         setContentView(root)
         home()
     }
-    private fun title(s: String) { root.addView(TextView(this).apply { text=s; textSize=19f; setTextColor(0xFF17334D.toInt()); setPadding(0,16,0,8); setTypeface(null,1) }) }
+    private fun title(s: String) { root.addView(TextView(this).apply { text=s; textSize=21f; setTextColor(0xFF123B68.toInt()); setPadding(4,18,4,10); setTypeface(null,1) }) }
     private fun input(h: String, number: Boolean=false): EditText = EditText(this).apply {
         hint=h; textSize=16f; setSingleLine(true); setPadding(14,8,14,8)
         if(number) inputType=android.text.InputType.TYPE_CLASS_NUMBER
         setBackgroundColor(-1); root.addView(this)
     }
-    private fun btn(s: String, f: () -> Unit) { root.addView(Button(this).apply { text=s; setOnClickListener { f() } }) }
-    private fun text(s: String) { root.addView(TextView(this).apply { text=s; textSize=14f; setTextColor(0xFF263746.toInt()); setPadding(0,6,0,6) }) }
+    private fun btn(s: String, f: () -> Unit) {
+        root.addView(Button(this).apply {
+            text=s; textSize=15f; isAllCaps=false; setTextColor(Color.WHITE)
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF1565C0.toInt(),0xFF1976D2.toInt())).apply{cornerRadius=22f}
+            setPadding(18,14,18,14)
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,6,0,6)}
+            elevation=3f
+            setOnClickListener { f() }
+        })
+    }
+    private fun text(s: String) { root.addView(TextView(this).apply { text=s; textSize=15f; setTextColor(0xFF263746.toInt()); setPadding(8,7,8,7) }) }
     private fun toast(s: String) = Toast.makeText(this,s,Toast.LENGTH_LONG).show()
     private fun scrollPage() {
         val old = root
@@ -47,6 +59,11 @@ class MainActivity : Activity() {
         scroll.addView(content)
         setContentView(scroll)
         root = content
+        val top = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(16,12,16,12); background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF0D47A1.toInt(),0xFF1976D2.toInt())).apply{cornerRadius=24f} }
+        top.addView(TextView(this).apply { text="ИНСТРУМЕНТ РАСЧЁТ"; textSize=17f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD; layoutParams=LinearLayout.LayoutParams(0,-2,1f) })
+        top.addView(Button(this).apply { text="Excel"; setTextColor(Color.WHITE); setBackgroundColor(0xFF2E7D32.toInt()); setOnClickListener{exportDatabase()} })
+        content.addView(top)
+        content.addView(Space(this).apply { minimumHeight=14 })
     }
     private fun home() {
         scrollPage()
@@ -130,10 +147,18 @@ class MainActivity : Activity() {
         val items=db.allTools()
         if(items.isEmpty()) { toast("Общая база пока пуста. Сначала создайте карточку."); toolLibraryPage(); return }
         val labels=items.map { "${it.article} — ${it.name} (${it.manufacturer})" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Выберите инструмент").setItems(labels) { _,which ->
-            db.attachToolToOperation(opId,items[which].id)
-            toast("Инструмент привязан к операции")
-            operationPage(opId,partId)
+        AlertDialog.Builder(this).setTitle("Выберите инструмент из общей базы").setItems(labels) { _,which ->
+            val selected=items[which]
+            val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(selected.durability.toString()); hint="Стойкость, деталей на инструмент" }
+            AlertDialog.Builder(this).setTitle("Назначить стойкость").setMessage("${selected.article} — ${selected.name}")
+                .setView(field).setPositiveButton("Привязать") { _,_ ->
+                    val life=field.text.toString().toIntOrNull() ?: 0
+                    if(life<=0) toast("Стойкость должна быть больше нуля") else {
+                        db.attachToolToOperation(opId,selected.id,life)
+                        toast("Инструмент привязан; стойкость назначена для этой операции")
+                        operationPage(opId,partId)
+                    }
+                }.setNegativeButton("Отмена",null).show()
         }.setNegativeButton("Отмена",null).show()
     }
     private fun editToolPage(toolId:Long?) {
