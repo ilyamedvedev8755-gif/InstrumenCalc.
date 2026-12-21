@@ -1,0 +1,273 @@
+package com.example.instrumentcalc
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.*
+import org.apache.poi.xssf.usermodel.XSSFWorkbook
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+
+class MainActivity : Activity() {
+    private lateinit var db: AppDb
+    private lateinit var root: LinearLayout
+    private var selectedPartId = -1L
+    private var selectedOpId = -1L
+    private var activeOrderId = -1L
+    private var reserve = 10
+    private val createExcelCode = 301
+    private val importExcelCode = 302
+    private val backupCode = 303
+    private val restoreCode = 304
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        db = AppDb(this)
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 18, 22, 18); setBackgroundColor(0xFFF4F6F8.toInt()) }
+        setContentView(root)
+        home()
+    }
+    private fun title(s: String) { root.addView(TextView(this).apply { text=s; textSize=19f; setTextColor(0xFF17334D.toInt()); setPadding(0,16,0,8); setTypeface(null,1) }) }
+    private fun input(h: String, number: Boolean=false): EditText = EditText(this).apply {
+        hint=h; textSize=16f; setSingleLine(true); setPadding(14,8,14,8)
+        if(number) inputType=android.text.InputType.TYPE_CLASS_NUMBER
+        setBackgroundColor(-1); root.addView(this)
+    }
+    private fun btn(s: String, f: () -> Unit) { root.addView(Button(this).apply { text=s; setOnClickListener { f() } }) }
+    private fun text(s: String) { root.addView(TextView(this).apply { text=s; textSize=14f; setTextColor(0xFF263746.toInt()); setPadding(0,6,0,6) }) }
+    private fun toast(s: String) = Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+    private fun scrollPage() {
+        val old = root
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(22,18,22,18); setBackgroundColor(0xFFF4F6F8.toInt()) }
+        scroll.addView(content)
+        setContentView(scroll)
+        root = content
+    }
+    private fun home() {
+        scrollPage()
+        title("Инструмент Расчёт")
+        text("База деталей • операции • стойкость • производственные заказы")
+        btn("База деталей и операций") { partsPage() }
+        btn("Поиск инструмента по артикулу") { toolSearchPage() }
+        btn("Производственный заказ и расчёт") { orderPage() }
+        btn("Экспорт базы в Excel") { exportDatabase() }
+        btn("Импорт базы из Excel") { importDatabase() }
+        btn("Резервная копия базы") { backupDatabase() }
+        btn("Восстановить базу") { restoreDatabase() }
+    }
+    private fun partsPage() {
+        scrollPage(); title("База деталей")
+        val code=input("Обозначение детали"); val name=input("Наименование детали"); val material=input("Материал")
+        btn("Сохранить деталь") {
+            if(code.text.isBlank() || name.text.isBlank()) toast("Укажите обозначение и наименование")
+            else { db.addPart(code.text.toString(),name.text.toString(),material.text.toString()); toast("Деталь сохранена"); partsPage() }
+        }
+        val parts=db.parts()
+        text("Существующие детали:")
+        parts.forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
+        btn("Назад") { home() }
+    }
+    private fun partPage(partId: Long) {
+        selectedPartId=partId
+        val p=db.parts().firstOrNull { it.id==partId } ?: return partsPage()
+        scrollPage(); title("${p.code} — ${p.name}")
+        title("Операции")
+        val opName=input("Название / номер операции")
+        btn("Добавить операцию") {
+            if(opName.text.isNotBlank()) { db.addOperation(partId,opName.text.toString()); partPage(partId) } else toast("Введите операцию")
+        }
+        db.operations(partId).forEach { op -> btn(op.name) { operationPage(op.id,partId) } }
+        text("Инструменты детали:")
+        db.toolsForPart(partId).forEach { text("• $it") }
+        btn("Назад к деталям") { partsPage() }
+    }
+    private fun operationPage(opId: Long, partId: Long) {
+        selectedOpId=opId
+        val op=db.operations(partId).firstOrNull { it.id==opId } ?: return partPage(partId)
+        scrollPage(); title("Инструменты: ${op.name}")
+        val toolName=input("Наименование инструмента")
+        val article=input("Артикул инструмента")
+        val maker=input("Производитель (обязательно)")
+        val designation=input("Обозначение инструмента")
+        val life=input("Стойкость, деталей на инструмент",true)
+        val note=input("Примечание (необязательно)")
+        btn("Добавить инструмент") {
+            val d=life.text.toString().toIntOrNull() ?: 0
+            if(toolName.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || d<=0) toast("Укажите наименование, артикул, производителя и стойкость больше нуля")
+            else { db.addTool(opId,toolName.text.toString(),d,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString()); operationPage(opId,partId) }
+        }
+        title("Инструменты в операции")
+        db.toolsForOperation(opId).forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+        btn("Назад к детали") { partPage(partId) }
+    }
+    private fun toolSearchPage() {
+        scrollPage(); title("Поиск инструмента по артикулу")
+        val query=input("Введите полный артикул или его часть")
+        btn("Найти") {
+            val q=query.text.toString().trim()
+            if(q.isEmpty()) toast("Введите артикул для поиска") else showToolSearchResults(q)
+        }
+        btn("Назад") { home() }
+    }
+    private fun showToolSearchResults(query:String) {
+        scrollPage(); title("Результаты поиска: $query")
+        val found=db.searchToolsByArticle(query)
+        if(found.isEmpty()) text("Инструменты с таким артикулом не найдены.")
+        found.forEach { t ->
+            btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) }
+            text("Стойкость: ${t.durability} деталей; обозначение: ${t.designation}")
+            db.toolUsages(t.id).forEach { u -> text("Применение: ${u.partCode} — ${u.partName}; операция: ${u.operationName}") }
+        }
+        btn("Новый поиск") { toolSearchPage() }
+        btn("Главное меню") { home() }
+    }
+    private fun toolCardPage(toolId:Long) {
+        val t=db.toolById(toolId) ?: return toolSearchPage()
+        scrollPage(); title("Карточка инструмента")
+        text("Наименование: ${t.name}")
+        text("Артикул: ${t.article}")
+        text("Производитель: ${t.manufacturer}")
+        text("Обозначение: ${t.designation}")
+        text("Стойкость: ${t.durability} деталей")
+        if(t.note.isNotBlank()) text("Примечание: ${t.note}")
+        title("Все места применения")
+        val usages=db.toolUsages(toolId)
+        if(usages.isEmpty()) text("Места применения не найдены.")
+        usages.forEach { u ->
+            btn("Деталь ${u.partCode} — ${u.partName}; операция ${u.operationName}") { partPage(u.partId); operationPage(u.operationId,u.partId) }
+        }
+        btn("К результатам поиска") { showToolSearchResults(t.article) }
+        btn("Главное меню") { home() }
+    }
+    private fun orderPage() {
+        scrollPage(); title("Производственный заказ")
+        val orderName=input("Название заказа / номер заказа")
+        btn("Создать заказ") {
+            if(orderName.text.isBlank()) toast("Введите название заказа")
+            else { activeOrderId=db.createOrder(orderName.text.toString()); addPartsToOrder() }
+        }
+        btn("Назад") { home() }
+    }
+    private fun addPartsToOrder() {
+        scrollPage(); title("Состав заказа")
+        text("Добавляйте детали по очереди. Для каждой детали укажите количество.")
+        val parts=db.parts()
+        if(parts.isEmpty()) { text("Сначала создайте детали в базе."); btn("К базе деталей") { partsPage() }; return }
+        val spinner=Spinner(this)
+        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,parts.map{"${it.code} — ${it.name}"})
+        root.addView(spinner)
+        val qty=input("Количество деталей в заказе",true)
+        btn("Добавить выбранную деталь в заказ") {
+            val q=qty.text.toString().toIntOrNull() ?: 0
+            if(q<=0) toast("Количество должно быть больше нуля")
+            else { db.addOrderPart(activeOrderId,parts[spinner.selectedItemPosition].id,q); toast("Деталь добавлена"); addPartsToOrder() }
+        }
+        text("Уже добавлено:")
+        db.orderItems(activeOrderId).forEach { item ->
+            val p=parts.firstOrNull{it.id==item.partId}
+            if(p!=null) text("${p.code} — ${p.name}: ${item.quantity} шт.")
+        }
+        btn("Рассчитать заказ") { reportPage() }
+        btn("Главное меню") { home() }
+    }
+    private fun reportPage() {
+        scrollPage(); title("Расчёт потребности")
+        val reserveField=input("Запас, % (по умолчанию 10)",true)
+        reserveField.setText("10")
+        btn("Пересчитать") {
+            reserve=reserveField.text.toString().toIntOrNull() ?: 10
+            if(reserve<0) toast("Запас не может быть отрицательным") else showReport()
+        }
+        showReport()
+    }
+    private fun showReport() {
+        val rows=db.calculate(activeOrderId,reserve)
+        val sums=db.summary(rows)
+        text("Подробно по операциям:")
+        rows.forEach { text("${it.partCode} — ${it.operation} — ${it.tool}: стойкость ${it.durability}; потребность ${it.reserveNeed} шт.") }
+        title("Итог по каждой детали и инструменту")
+        sums.forEach { text("${it.partCode} — ${it.tool}: ${it.quantity} шт.") }
+        btn("Выгрузить расчёт в Excel") { exportReport(rows,sums) }
+        btn("К составу заказа") { addPartsToOrder() }
+        btn("Главное меню") { home() }
+    }
+    private fun exportReport(rows: List<NeedRow>, sums: List<SummaryRow>) {
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            putExtra(Intent.EXTRA_TITLE,"Расчёт_инструмента.xlsx")
+        }
+        pendingExport = { uri -> uri?.let { writeWorkbook(it, rows, sums) } }
+        startActivityForResult(intent,createExcelCode)
+    }
+    private fun exportDatabase() {
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; putExtra(Intent.EXTRA_TITLE,"База_инструментов.xlsx") }
+        pendingExport = { uri -> uri?.let { writeDatabaseWorkbook(it) } }
+        startActivityForResult(intent,createExcelCode)
+    }
+    private var pendingExport: ((Uri?)->Unit)? = null
+    private fun writeWorkbook(uri: Uri, rows: List<NeedRow>, sums: List<SummaryRow>) {
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                val wb=XSSFWorkbook()
+                val detail=wb.createSheet("По операциям")
+                val headers=listOf("Код детали","Деталь","Операция","Инструмент","Стойкость, деталей","Потребность с запасом")
+                val h=detail.createRow(0); headers.forEachIndexed { i,s -> h.createCell(i).setCellValue(s) }
+                rows.forEachIndexed { idx,r -> val row=detail.createRow(idx+1); listOf(r.partCode,r.partName,r.operation,r.tool).forEachIndexed{i,v->row.createCell(i).setCellValue(v)}; row.createCell(4).setCellValue(r.durability.toDouble()); row.createCell(5).setCellValue(r.reserveNeed.toDouble()) }
+                val sum=wb.createSheet("Итог по деталям")
+                listOf("Код детали","Деталь","Инструмент","Количество").forEachIndexed{i,s->sum.createRow(0).createCell(i).setCellValue(s)}
+                sums.forEachIndexed { idx,r -> val row=sum.createRow(idx+1); row.createCell(0).setCellValue(r.partCode); row.createCell(1).setCellValue(r.partName); row.createCell(2).setCellValue(r.tool); row.createCell(3).setCellValue(r.quantity.toDouble()) }
+                wb.write(out); wb.close()
+            }
+            toast("Excel-файл сохранён")
+        } catch(e:Exception) { toast("Ошибка экспорта: ${e.message}") }
+    }
+    private fun writeDatabaseWorkbook(uri: Uri) {
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                val wb=XSSFWorkbook()
+                val ps=wb.createSheet("Детали")
+                listOf("ID","Код","Наименование","Материал").forEachIndexed{i,s->ps.createRow(0).createCell(i).setCellValue(s)}
+                db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name) }
+                val os=wb.createSheet("Инструменты")
+                listOf("Код детали","Деталь","Операция","Наименование инструмента","Артикул","Производитель","Обозначение","Стойкость, деталей","Примечание").forEachIndexed{i,s->os.createRow(0).createCell(i).setCellValue(s)}
+                var rowNum=1
+                db.parts().forEach { p -> db.operations(p.id).forEach { op ->
+                    db.toolsForOperation(op.id).forEach { t ->
+                        val r=os.createRow(rowNum++)
+                        listOf(p.code,p.name,op.name,t.name,t.article,t.manufacturer,t.designation).forEachIndexed { i,v -> r.createCell(i).setCellValue(v) }
+                        r.createCell(7).setCellValue(t.durability.toDouble()); r.createCell(8).setCellValue(t.note)
+                    }
+                } }
+                wb.write(out); wb.close()
+            }; toast("База выгружена в Excel")
+        } catch(e:Exception) { toast("Ошибка экспорта: ${e.message}") }
+    }
+    private fun importDatabase() {
+        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+        startActivityForResult(i,importExcelCode)
+    }
+    private fun backupDatabase() {
+        val i=Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/octet-stream"; putExtra(Intent.EXTRA_TITLE,"instrument_calc_backup.db") }
+        startActivityForResult(i,backupCode)
+    }
+    private fun restoreDatabase() {
+        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/octet-stream" }
+        startActivityForResult(i,restoreCode)
+    }
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=RESULT_OK) return
+        val uri=data?.data ?: return
+        when(requestCode) {
+            createExcelCode -> pendingExport?.invoke(uri)
+            importExcelCode -> toast("Импорт Excel: шаблон импорта будет добавлен в следующей итерации. Файл выбран: ${uri.lastPathSegment}")
+            backupCode -> try { contentResolver.openOutputStream(uri)?.use { out -> openFileInput("instrument_calc.db").use { it.copyTo(out) } }; toast("Резервная копия сохранена") } catch(e:Exception) { toast("Ошибка копирования базы: ${e.message}") }
+            restoreCode -> toast("Для безопасного восстановления закройте приложение и замените файл базы из резервной копии.")
+        }
+    }
+}
