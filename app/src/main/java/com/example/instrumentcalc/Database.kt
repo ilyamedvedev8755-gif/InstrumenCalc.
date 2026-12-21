@@ -11,8 +11,8 @@ data class Operation(val id: Long, val partId: Long, val name: String)
 data class Tool(val id: Long, val operationId: Long, val name: String, val article: String, val manufacturer: String, val designation: String, val durability: Int, val note: String)
 data class ToolUsage(val partId: Long, val partCode: String, val partName: String, val operationId: Long, val operationName: String)
 data class OrderPart(val id: Long, val partId: Long, val quantity: Int)
-data class NeedRow(val partCode: String, val partName: String, val operation: String, val tool: String, val durability: Int, val baseNeed: Int, val reserveNeed: Int)
-data class SummaryRow(val partCode: String, val partName: String, val tool: String, val quantity: Int)
+data class NeedRow(val partId: Long, val partCode: String, val partName: String, val operation: String, val tool: String, val article: String, val manufacturer: String, val designation: String, val durability: Int, val baseNeed: Int, val reserveNeed: Int, val rawNeed: Double)
+data class SummaryRow(val partId: Long, val partCode: String, val partName: String, val tool: String, val article: String, val manufacturer: String, val quantity: Int)
 
 class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -60,6 +60,30 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
     fun createOrder(name:String):Long=writableDatabase.insertOrThrow("orders",null,ContentValues().apply{put("name",name.trim())})
     fun addOrderPart(orderId:Long,partId:Long,quantity:Int){writableDatabase.insertOrThrow("order_items",null,ContentValues().apply{put("order_id",orderId);put("part_id",partId);put("quantity",quantity)})}
     fun orderItems(orderId:Long):List<OrderPart>{val out=mutableListOf<OrderPart>();readableDatabase.rawQuery("SELECT id,part_id,quantity FROM order_items WHERE order_id=? ORDER BY id",arrayOf(orderId.toString())).use{while(it.moveToNext())out+=OrderPart(it.getLong(0),it.getLong(1),it.getInt(2))};return out}
-    fun calculate(orderId:Long,reservePercent:Int):List<NeedRow>{val out=mutableListOf<NeedRow>();val sql="SELECT p.code,p.name,o.name,t.name,t.durability,oi.quantity FROM order_items oi JOIN parts p ON p.id=oi.part_id JOIN operations o ON o.part_id=p.id JOIN tools t ON t.operation_id=o.id WHERE oi.order_id=? ORDER BY p.code,o.id,t.id";readableDatabase.rawQuery(sql,arrayOf(orderId.toString())).use{while(it.moveToNext()){val d=it.getInt(4);val q=it.getInt(5);val base=if(d>0)ceil(q.toDouble()/d).toInt() else 0;val total=if(d>0)ceil(q.toDouble()/d*(1.0+reservePercent/100.0)).toInt() else 0;out+=NeedRow(it.getString(0),it.getString(1),it.getString(2),it.getString(3),d,base,total)}};return out}
-    fun summary(rows:List<NeedRow>):List<SummaryRow> = rows.groupBy{Triple(it.partCode,it.partName,it.tool)}.map{(k,v)->SummaryRow(k.first,k.second,k.third,v.sumOf{it.reserveNeed})}.sortedWith(compareBy<SummaryRow>{it.partCode}.thenBy{it.tool})
+    fun calculate(orderId:Long,reservePercent:Int):List<NeedRow>{
+        val out=mutableListOf<NeedRow>()
+        val sql="SELECT p.id,p.code,p.name,o.name,t.name,t.article,t.manufacturer,t.designation,t.durability,oi.quantity FROM order_items oi JOIN parts p ON p.id=oi.part_id JOIN operations o ON o.part_id=p.id JOIN tools t ON t.operation_id=o.id WHERE oi.order_id=? ORDER BY p.code,o.id,t.id"
+        readableDatabase.rawQuery(sql,arrayOf(orderId.toString())).use{
+            while(it.moveToNext()){
+                val d=it.getInt(8); val q=it.getInt(9)
+                val raw=if(d>0) q.toDouble()/d else 0.0
+                val base=ceil(raw).toInt()
+                val detailTotal=ceil(raw*(1.0+reservePercent/100.0)).toInt()
+                out+=NeedRow(it.getLong(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5),it.getString(6),it.getString(7),d,base,detailTotal,raw)
+            }
+        }
+        return out
+    }
+    fun summary(rows:List<NeedRow>,reservePercent:Int=10):List<SummaryRow>{
+        // Артикул + производитель + обозначение — идентификатор одного инструмента.
+        // Для старых записей без артикула используем наименование как запасной ключ.
+        return rows.groupBy {
+            val identity=if(it.article.isNotBlank()) it.article.trim().lowercase() else it.tool.trim().lowercase()
+            listOf(it.partId.toString(),identity,it.manufacturer.trim().lowercase(),it.designation.trim().lowercase())
+        }.map { (_,v) ->
+            val first=v.first()
+            val total=ceil(v.sumOf{it.rawNeed}*(1.0+reservePercent/100.0)).toInt()
+            SummaryRow(first.partId,first.partCode,first.partName,first.tool,first.article,first.manufacturer,total)
+        }.sortedWith(compareBy<SummaryRow>{it.partCode}.thenBy{it.article}.thenBy{it.tool})
+    }
 }
