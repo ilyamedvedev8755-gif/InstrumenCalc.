@@ -19,7 +19,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         db.execSQL("CREATE TABLE parts(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, material TEXT DEFAULT '')")
         db.execSQL("CREATE TABLE operations(id INTEGER PRIMARY KEY AUTOINCREMENT, part_id INTEGER NOT NULL, name TEXT NOT NULL)")
         db.execSQL("CREATE TABLE tools(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, durability INTEGER NOT NULL CHECK(durability>0), manufacturer TEXT NOT NULL, article TEXT NOT NULL DEFAULT '', designation TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')")
-        db.execSQL("CREATE TABLE operation_tools(operation_id INTEGER NOT NULL, tool_id INTEGER NOT NULL, PRIMARY KEY(operation_id,tool_id), FOREIGN KEY(operation_id) REFERENCES operations(id) ON DELETE CASCADE, FOREIGN KEY(tool_id) REFERENCES tools(id) ON DELETE CASCADE)")
+        db.execSQL("CREATE TABLE operation_tools(operation_id INTEGER NOT NULL, tool_id INTEGER NOT NULL, durability INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(operation_id,tool_id), FOREIGN KEY(operation_id) REFERENCES operations(id) ON DELETE CASCADE, FOREIGN KEY(tool_id) REFERENCES tools(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE orders(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
         db.execSQL("CREATE TABLE order_items(id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, part_id INTEGER NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0))")
         db.execSQL("CREATE INDEX idx_ops_part ON operations(part_id)")
