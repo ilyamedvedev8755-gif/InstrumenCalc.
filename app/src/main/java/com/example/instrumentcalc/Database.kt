@@ -62,7 +62,10 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         val values=ContentValues().apply { put("name",name.trim());put("durability",durability);put("manufacturer",manufacturer.trim());put("article",article.trim());put("designation",designation.trim());put("note",note.trim()) }
         if(toolId!=null) { writableDatabase.update("tools",values,"id=?",arrayOf(toolId.toString())); return toolId }
         val existing=writableDatabase.rawQuery(if(article.isNotBlank()) "SELECT id FROM tools WHERE LOWER(TRIM(article))=LOWER(TRIM(?)) AND LOWER(TRIM(manufacturer))=LOWER(TRIM(?)) AND LOWER(TRIM(designation))=LOWER(TRIM(?)) LIMIT 1" else "SELECT id FROM tools WHERE TRIM(article)='' AND LOWER(TRIM(name))=LOWER(TRIM(?)) AND LOWER(TRIM(manufacturer))=LOWER(TRIM(?)) AND LOWER(TRIM(designation))=LOWER(TRIM(?)) LIMIT 1",if(article.isNotBlank()) arrayOf(article,manufacturer,designation) else arrayOf(name,manufacturer,designation)).use { if(it.moveToFirst()) it.getLong(0) else null }
-        if(existing!=null) return existing
+        if(existing!=null) {
+            writableDatabase.update("tools",values,"id=?",arrayOf(existing.toString()))
+            return existing
+        }
         return writableDatabase.insertOrThrow("tools",null,values)
     }
     fun attachToolToOperation(operationId:Long,toolId:Long) { writableDatabase.insertWithOnConflict("operation_tools",null,ContentValues().apply{put("operation_id",operationId);put("tool_id",toolId)},SQLiteDatabase.CONFLICT_IGNORE) }
