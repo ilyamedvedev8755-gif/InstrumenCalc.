@@ -469,8 +469,32 @@ class MainActivity : Activity() {
         startActivityForResult(i,backupCode)
     }
     private fun restoreDatabase() {
-        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/octet-stream" }
-        startActivityForResult(i,restoreCode)
+        AlertDialog.Builder(this).setTitle("Восстановить базу")
+            .setMessage("Текущая база будет заменена содержимым резервной копии.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать копию") { _,_ ->
+                val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/octet-stream" }
+                startActivityForResult(i,restoreCode)
+            }.show()
+    }
+    private fun restoreFromUri(uri:Uri) {
+        val temp=java.io.File(cacheDir,"restore_check.db")
+        try {
+            contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } } ?: throw IllegalStateException("Файл не прочитан")
+            val check=android.database.sqlite.SQLiteDatabase.openDatabase(temp.absolutePath,null,android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+            check.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='parts'",null).use { if(!it.moveToFirst()) throw IllegalArgumentException("Это не резервная копия приложения") }
+            check.close()
+            db.close()
+            val target=getDatabasePath("instrument_calc.db")
+            java.io.File(target.absolutePath+"-wal").delete()
+            java.io.File(target.absolutePath+"-shm").delete()
+            temp.copyTo(target,true); temp.delete()
+            db=AppDb(this); db.writableDatabase
+            toast("Резервная копия восстановлена"); home()
+        } catch(e:Exception) {
+            temp.delete()
+            db=AppDb(this)
+            toast("Ошибка восстановления: ${e.message}")
+        }
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
@@ -478,9 +502,14 @@ class MainActivity : Activity() {
         val uri=data?.data ?: return
         when(requestCode) {
             createExcelCode -> pendingExport?.invoke(uri)
-            importExcelCode -> toast("Импорт Excel: шаблон импорта будет добавлен в следующей итерации. Файл выбран: ${uri.lastPathSegment}")
-            backupCode -> try { contentResolver.openOutputStream(uri)?.use { out -> openFileInput("instrument_calc.db").use { it.copyTo(out) } }; toast("Резервная копия сохранена") } catch(e:Exception) { toast("Ошибка копирования базы: ${e.message}") }
-            restoreCode -> toast("Для безопасного восстановления закройте приложение и замените файл базы из резервной копии.")
+            importExcelCode -> importWorkbook(uri)
+            backupCode -> try {
+                db.close()
+                contentResolver.openOutputStream(uri)?.use { out -> getDatabasePath("instrument_calc.db").inputStream().use { it.copyTo(out) } }
+                db=AppDb(this); db.writableDatabase
+                toast("Резервная копия сохранена")
+            } catch(e:Exception) { db=AppDb(this); toast("Ошибка копирования базы: ${e.message}") }
+            restoreCode -> restoreFromUri(uri)
         }
     }
 }
