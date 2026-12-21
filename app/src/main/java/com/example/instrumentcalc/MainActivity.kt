@@ -76,7 +76,7 @@ class MainActivity : Activity() {
             background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF063575.toInt(),0xFF1264B5.toInt())); elevation=4f
         }
         top.addView(TextView(this).apply {
-            text="⚙\nИНСТРУМЕНТ\nРАСЧЁТ"; textSize=19f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
+            text="⚙\nВЫДАЧА\nИНСТРУМЕНТА"; textSize=19f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
             gravity=android.view.Gravity.CENTER_VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
         })
         top.addView(Button(this).apply {
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
     }
     private fun aboutPage() {
         scrollPage(); title("О программе")
-        text("Инструмент Расчёт — приложение для учёта инструмента и расчёта его потребности в производственном плане.")
+        text("Выдача инструмента — приложение для учёта инструмента и выдачи его под производственные задания.")
         text("Стойкость задаётся в количестве деталей отдельно для каждой связки «деталь → операция → инструмент».")
         text("При расчёте применяется резерв по умолчанию 10%. Одинаковые инструменты суммируются только в пределах одной детали.")
         text("Данные хранятся локально на устройстве. Для переноса используйте экспорт Excel или резервную копию базы.")
