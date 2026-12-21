@@ -61,6 +61,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         val out=mutableListOf<Part>(); readableDatabase.rawQuery("SELECT id,code,name FROM parts ORDER BY code",null).use { while(it.moveToNext()) out+=Part(it.getLong(0),it.getString(1),it.getString(2)) }; return out
     }
     fun addOperation(partId:Long,name:String) { writableDatabase.insertOrThrow("operations",null,ContentValues().apply{put("part_id",partId);put("name",name.trim())}) }
+    fun addOperationAndGetId(partId:Long,name:String):Long = writableDatabase.insertOrThrow("operations",null,ContentValues().apply{put("part_id",partId);put("name",name.trim())})
     fun operations(partId:Long):List<Operation> { val out=mutableListOf<Operation>(); readableDatabase.rawQuery("SELECT id,part_id,name FROM operations WHERE part_id=? ORDER BY id",arrayOf(partId.toString())).use{while(it.moveToNext())out+=Operation(it.getLong(0),it.getLong(1),it.getString(2))};return out }
     fun saveTool(toolId:Long?,name:String,durability:Int,manufacturer:String,article:String,designation:String,note:String):Long {
         val values=ContentValues().apply { put("name",name.trim());put("durability",durability);put("manufacturer",manufacturer.trim());put("article",article.trim());put("designation",designation.trim());put("note",note.trim()) }
