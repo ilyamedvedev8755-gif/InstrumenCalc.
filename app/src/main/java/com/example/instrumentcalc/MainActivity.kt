@@ -53,60 +53,96 @@ class MainActivity : Activity() {
     private fun text(s: String) { root.addView(TextView(this).apply { text=s; textSize=15f; setTextColor(0xFF263746.toInt()); setPadding(8,7,8,7) }) }
     private fun toast(s: String) = Toast.makeText(this,s,Toast.LENGTH_LONG).show()
     private fun scrollPage() {
-        val outer = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xFFF4F6F8.toInt()) }
+        val outer = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xFFEAF2FF.toInt()) }
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(20,16,20,16); setBackgroundColor(0xFFF4F6F8.toInt()) }
-        scroll.addView(content)
-        outer.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(4,7,4,7); setBackgroundColor(Color.WHITE); elevation=8f }
-        fun navItem(label:String, action:()->Unit) {
-            nav.addView(TextView(this).apply { text=label; textSize=11f; gravity=android.view.Gravity.CENTER; setTextColor(0xFF174A7E.toInt()); setPadding(5,10,5,10); layoutParams=LinearLayout.LayoutParams(0,-2,1f); setOnClickListener { action() } })
+        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,14,16,18); setBackgroundColor(0xFFEAF2FF.toInt()) }
+        scroll.addView(content); outer.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
+        val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(4,8,4,8); setBackgroundColor(0xFF073B78.toInt()); elevation=8f }
+        fun navItem(icon:String,label:String,action:()->Unit) {
+            nav.addView(LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER
+                layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)}
+                setPadding(4,8,4,8)
+                addView(TextView(this@MainActivity).apply{text=icon;textSize=21f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE)})
+                addView(TextView(this@MainActivity).apply{text=label;textSize=11f;gravity=android.view.Gravity.CENTER;setTextColor(0xFFEAF3FF.toInt())})
+                setOnClickListener{action()}
+            })
         }
-        navItem("⌂\\nГлавная") { home() }
-        navItem("▤\\nОтчёты") { if(activeOrderId>0) reportPage() else orderPage() }
-        navItem("▦\\nБаза") { toolLibraryPage() }
-        navItem("ⓘ\\nО программе") { aboutPage() }
-        outer.addView(nav, LinearLayout.LayoutParams(-1,-2))
-        setContentView(outer)
-        root = content
-        val top = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(16,13,16,13); background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF0D47A1.toInt(),0xFF1976D2.toInt())).apply{cornerRadius=22f} }
-        top.addView(TextView(this).apply { text="ИНСТРУМЕНТ РАСЧЁТ"; textSize=17f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD; layoutParams=LinearLayout.LayoutParams(0,-2,1f) })
-        top.addView(Button(this).apply { text="Excel"; textSize=13f; isAllCaps=false; setTextColor(Color.WHITE); background=GradientDrawable().apply{setColor(0xFF2E7D32.toInt());cornerRadius=16f}; setOnClickListener{exportDatabase()} })
-        content.addView(top)
-        content.addView(Space(this).apply { minimumHeight=12 })
+        navItem("⌂","Главная") { home() }; navItem("▥","Отчёты") { if(activeOrderId>0) reportPage() else orderPage() }
+        navItem("▤","База") { toolLibraryPage() }; navItem("ⓘ","О программе") { aboutPage() }
+        outer.addView(nav, LinearLayout.LayoutParams(-1,-2)); setContentView(outer); root=content
+        val top=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(16,14,12,14)
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF063575.toInt(),0xFF1264B5.toInt())); elevation=4f
+        }
+        top.addView(TextView(this).apply {
+            text="⚙\nИНСТРУМЕНТ\nРАСЧЁТ"; textSize=19f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
+            gravity=android.view.Gravity.CENTER_VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        })
+        top.addView(Button(this).apply {
+            text="▦  Экспорт\nв Excel"; textSize=12f; isAllCaps=false; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF073B78.toInt())
+            background=GradientDrawable().apply{setColor(0xFFF4F8FF.toInt());cornerRadius=20f}; setPadding(12,10,12,10); setOnClickListener{exportDatabase()}
+        })
+        content.addView(top); content.addView(Space(this).apply{minimumHeight=12})
     }
     private fun dashboardRow(a:String,ad:String,af:()->Unit,b:String,bd:String,bf:()->Unit) {
-        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; layoutParams=LinearLayout.LayoutParams(-1,112) }
-        fun add(label:String,detail:String,action:()->Unit) {
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(14,13,14,13); background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=18f;setStroke(1,0xFFDCE6F0.toInt())}; elevation=2f; layoutParams=LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,5,4,5)}; setOnClickListener{action()} }
-            card.addView(TextView(this).apply{text=label;textSize=15f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF164A7E.toInt())})
-            card.addView(TextView(this).apply{text=detail;textSize=12f;setTextColor(0xFF60758A.toInt());setPadding(0,5,0,0)})
-            row.addView(card)
+        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; layoutParams=LinearLayout.LayoutParams(-1,118) }
+        fun add(label:String,detail:String,icon:String,action:()->Unit) {
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(10,12,8,12)
+                background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=22f;setStroke(2,0xFFC5DAFA.toInt())}
+                elevation=3f; layoutParams=LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,5,4,5)}; setOnClickListener{action()}
+            }
+            card.addView(TextView(this).apply{text=icon;textSize=32f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(48,-2)})
+            val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+            words.addView(TextView(this).apply{text=label;textSize=15f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
+            words.addView(TextView(this).apply{text=detail;textSize=11f;setTextColor(0xFF24446F.toInt());setPadding(0,5,0,0)})
+            card.addView(words); card.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())}); row.addView(card)
         }
-        add(a,ad,af); add(b,bd,bf); root.addView(row)
+        add(a,ad,"▣",af); add(b,bd,"⚙",bf); root.addView(row)
     }
     private fun home() {
         scrollPage()
-        title("Производственная панель")
-        text("Управление инструментом, стойкостью и потребностью для производственного плана.")
-        dashboardRow("Детали","Список деталей и операций",{partsPage()},"Инструменты","Карточки и поиск по артикулу",{toolLibraryPage()})
-        dashboardRow("Производственный заказ","Количество деталей и расчёт",{orderPage()},"Поиск инструмента","Где используется инструмент",{toolSearchPage()})
-        title("Состояние базы")
-        val partCount=db.parts().size
-        val toolCount=db.allTools().size
-        val operationCount=db.parts().sumOf { db.operations(it.id).size }
-        val stat=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=16f}; setPadding(8,14,8,14) }
-        fun statCell(value:String,label:String) {
-            stat.addView(LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER; layoutParams=LinearLayout.LayoutParams(0,-2,1f); addView(TextView(this@MainActivity).apply{text=value;textSize=23f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF1565C0.toInt())}); addView(TextView(this@MainActivity).apply{text=label;textSize=11f;setTextColor(0xFF60758A.toInt())}) })
+        val hero=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(18,18,14,18)
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF062C63.toInt(),0xFF1675CE.toInt())).apply{cornerRadius=22f}
+            layoutParams=LinearLayout.LayoutParams(-1,142).apply{setMargins(0,0,0,14)}; elevation=3f
         }
-        statCell(partCount.toString(),"деталей"); statCell(operationCount.toString(),"операций"); statCell(toolCount.toString(),"инструментов")
+        hero.addView(LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+            addView(TextView(this@MainActivity).apply{text="ТОЧНЫЙ РАСЧЁТ\nИНСТРУМЕНТА";textSize=19f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)})
+            addView(TextView(this@MainActivity).apply{text="для вашего производства";textSize=14f;setTextColor(0xFFDCEBFF.toInt());setPadding(0,7,0,0)})
+        })
+        hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=42f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(100,-1)})
+        root.addView(hero)
+        dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Технологические операции",{partsPage()})
+        dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
+        title("Статистика базы")
+        val partCount=db.parts().size; val toolCount=db.allTools().size
+        val operationCount=db.parts().sumOf { db.operations(it.id).size }
+        val stat=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; background=GradientDrawable().apply{setColor(0xFFFCFDFF.toInt());cornerRadius=22f;setStroke(1,0xFFC6DAF6.toInt())}
+            setPadding(8,16,8,16); elevation=2f
+        }
+        fun statCell(icon:String,value:String,label:String) {
+            stat.addView(LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+                addView(TextView(this@MainActivity).apply{text=icon;textSize=24f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt())})
+                addView(TextView(this@MainActivity).apply{text=value;textSize=24f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
+                addView(TextView(this@MainActivity).apply{text=label;textSize=12f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF24446F.toInt())})
+            })
+        }
+        statCell("▣",partCount.toString(),"Деталей"); statCell("⚙",operationCount.toString(),"Операций"); statCell("🔧",toolCount.toString(),"Инструментов")
         root.addView(stat)
-        root.addView(TextView(this).apply { text="РЕЗЕРВ ИНСТРУМЕНТА  +10%"; textSize=15f; typeface=Typeface.DEFAULT_BOLD; gravity=android.view.Gravity.CENTER; setTextColor(Color.WHITE); setPadding(12,16,12,16); background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF0D47A1.toInt(),0xFF1976D2.toInt())).apply{cornerRadius=18f}; layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,14,0,10)} })
+        root.addView(TextView(this).apply {
+            text="🛡  Резерв инструмента: 10%\n      Рекомендуемый запас на план"; textSize=15f; typeface=Typeface.DEFAULT_BOLD
+            gravity=android.view.Gravity.CENTER_VERTICAL; setTextColor(0xFF073B78.toInt()); setPadding(16,15,16,15)
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFFDCEBFF.toInt(),0xFFB9D7FF.toInt())).apply{cornerRadius=22f;setStroke(2,0xFF8CBFFF.toInt())}
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,14,0,12)}
+        })
         title("Дополнительные действия")
-        btn("Экспорт всей базы в Excel") { exportDatabase() }
-        btn("Импорт базы из Excel") { importDatabase() }
-        btn("Резервная копия базы") { backupDatabase() }
-        btn("Восстановить базу") { restoreDatabase() }
+        btn("Экспорт всей базы в Excel") { exportDatabase() }; btn("Импорт базы из Excel") { importDatabase() }
+        btn("Резервная копия базы") { backupDatabase() }; btn("Восстановить базу") { restoreDatabase() }
     }
     private fun aboutPage() {
         scrollPage(); title("О программе")
