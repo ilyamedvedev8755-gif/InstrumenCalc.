@@ -187,11 +187,11 @@ class MainActivity : Activity() {
     }
     private fun showReport() {
         val rows=db.calculate(activeOrderId,reserve)
-        val sums=db.summary(rows)
+        val sums=db.summary(rows,reserve)
         text("Подробно по операциям:")
         rows.forEach { text("${it.partCode} — ${it.operation} — ${it.tool}: стойкость ${it.durability}; потребность ${it.reserveNeed} шт.") }
         title("Итог по каждой детали и инструменту")
-        sums.forEach { text("${it.partCode} — ${it.tool}: ${it.quantity} шт.") }
+        sums.forEach { text("${it.partCode} — ${it.article.ifBlank { it.tool }} — ${it.tool} (${it.manufacturer}): ${it.quantity} шт.") }
         btn("Выгрузить расчёт в Excel") { exportReport(rows,sums) }
         btn("К составу заказа") { addPartsToOrder() }
         btn("Главное меню") { home() }
@@ -215,12 +215,12 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 val wb=XSSFWorkbook()
                 val detail=wb.createSheet("По операциям")
-                val headers=listOf("Код детали","Деталь","Операция","Инструмент","Стойкость, деталей","Потребность с запасом")
+                val headers=listOf("Код детали","Деталь","Операция","Инструмент","Артикул","Производитель","Стойкость, деталей","Расчётная потребность с запасом по операции")
                 val h=detail.createRow(0); headers.forEachIndexed { i,s -> h.createCell(i).setCellValue(s) }
-                rows.forEachIndexed { idx,r -> val row=detail.createRow(idx+1); listOf(r.partCode,r.partName,r.operation,r.tool).forEachIndexed{i,v->row.createCell(i).setCellValue(v)}; row.createCell(4).setCellValue(r.durability.toDouble()); row.createCell(5).setCellValue(r.reserveNeed.toDouble()) }
+                rows.forEachIndexed { idx,r -> val row=detail.createRow(idx+1); listOf(r.partCode,r.partName,r.operation,r.tool,r.article,r.manufacturer).forEachIndexed{i,v->row.createCell(i).setCellValue(v)}; row.createCell(6).setCellValue(r.durability.toDouble()); row.createCell(7).setCellValue(r.rawNeed*(1.0+reserve/100.0)) }
                 val sum=wb.createSheet("Итог по деталям")
-                listOf("Код детали","Деталь","Инструмент","Количество").forEachIndexed{i,s->sum.createRow(0).createCell(i).setCellValue(s)}
-                sums.forEachIndexed { idx,r -> val row=sum.createRow(idx+1); row.createCell(0).setCellValue(r.partCode); row.createCell(1).setCellValue(r.partName); row.createCell(2).setCellValue(r.tool); row.createCell(3).setCellValue(r.quantity.toDouble()) }
+                listOf("Код детали","Деталь","Артикул","Инструмент","Производитель","Количество").forEachIndexed{i,s->sum.createRow(0).createCell(i).setCellValue(s)}
+                sums.forEachIndexed { idx,r -> val row=sum.createRow(idx+1); row.createCell(0).setCellValue(r.partCode); row.createCell(1).setCellValue(r.partName); row.createCell(2).setCellValue(r.article); row.createCell(3).setCellValue(r.tool); row.createCell(4).setCellValue(r.manufacturer); row.createCell(5).setCellValue(r.quantity.toDouble()) }
                 wb.write(out); wb.close()
             }
             toast("Excel-файл сохранён")
