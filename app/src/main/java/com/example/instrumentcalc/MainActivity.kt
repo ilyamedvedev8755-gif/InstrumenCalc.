@@ -294,11 +294,19 @@ class MainActivity : Activity() {
         btn("Главное меню") { home() }
     }
     private fun orderPage() {
-        scrollPage(); title("Производственный заказ")
+        scrollPage(); title("Производственные заказы")
         val orderName=input("Название заказа / номер заказа")
         btn("Создать заказ") {
             if(orderName.text.isBlank()) toast("Введите название заказа")
             else { activeOrderId=db.createOrder(orderName.text.toString()); addPartsToOrder() }
+        }
+        title("Сохранённые заказы")
+        db.orders().forEach { order ->
+            btn(order.second) { activeOrderId=order.first; addPartsToOrder() }
+            btn("Удалить заказ: ${order.second}") {
+                AlertDialog.Builder(this).setTitle("Удалить заказ?").setNegativeButton("Отмена",null)
+                    .setPositiveButton("Удалить") { _,_ -> db.deleteOrder(order.first); orderPage() }.show()
+            }
         }
         btn("Назад") { home() }
     }
@@ -319,7 +327,15 @@ class MainActivity : Activity() {
         text("Уже добавлено:")
         db.orderItems(activeOrderId).forEach { item ->
             val p=parts.firstOrNull{it.id==item.partId}
-            if(p!=null) text("${p.code} — ${p.name}: ${item.quantity} шт.")
+            if(p!=null) {
+                text("${p.code} — ${p.name}: ${item.quantity} шт.")
+                btn("Изменить количество: ${p.code}") {
+                    val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(item.quantity.toString()) }
+                    AlertDialog.Builder(this).setTitle("Количество деталей").setView(field)
+                        .setNegativeButton("Отмена",null).setNeutralButton("Удалить") { _,_ -> db.deleteOrderPart(item.id); addPartsToOrder() }
+                        .setPositiveButton("Сохранить") { _,_ -> val q=field.text.toString().toIntOrNull() ?: 0; if(q<=0) toast("Количество должно быть больше нуля") else { db.updateOrderPart(item.id,q); addPartsToOrder() } }.show()
+                }
+            }
         }
         btn("Рассчитать заказ") { reportPage() }
         btn("Главное меню") { home() }
