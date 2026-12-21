@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         scrollPage(); title("Редактирование детали")
         val code=input("Обозначение",false).apply{setText(p.code)}
         val name=input("Наименование").apply{setText(p.name)}
-        val material=input("Материал")
+        val material=input("Материал").apply{setText(p.material)}
         btn("Сохранить изменения") {
             if(code.text.isBlank() || name.text.isBlank()) toast("Заполните обозначение и наименование")
             else { db.updatePart(partId,code.text.toString(),name.text.toString(),material.text.toString()); partPage(partId) }
@@ -397,7 +397,7 @@ class MainActivity : Activity() {
                 val wb=XSSFWorkbook()
                 val ps=wb.createSheet("Детали")
                 listOf("ID","Код","Наименование","Материал").forEachIndexed{i,s->ps.createRow(0).createCell(i).setCellValue(s)}
-                db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name); r.createCell(3).setCellValue("") }
+                db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name); r.createCell(3).setCellValue(p.material) }
                 val catalog=wb.createSheet("Каталог инструментов")
                 listOf("Наименование","Артикул","Производитель","Обозначение","Стойкость по умолчанию","Примечание").forEachIndexed{i,s->catalog.createRow(0).createCell(i).setCellValue(s)}
                 db.allTools().forEachIndexed { idx,t -> val r=catalog.createRow(idx+1); listOf(t.name,t.article,t.manufacturer,t.designation).forEachIndexed{i,v->r.createCell(i).setCellValue(v)}; r.createCell(4).setCellValue(t.durability.toDouble()); r.createCell(5).setCellValue(t.note) }
@@ -465,7 +465,7 @@ class MainActivity : Activity() {
             workbook.close()
             db.clearAllData()
             val partIds=mutableMapOf<String,Long>()
-            importedParts.forEach { (code,name) -> db.addPart(code,name,""); partIds[code]=db.parts().first{it.code==code}.id }
+            importedParts.forEach { (code,name) -> db.addPart(code,name,value(ps.getRow((1..ps.lastRowNum).firstOrNull { value(ps.getRow(it),1)==code } ?: 1),3)); partIds[code]=db.parts().first{it.code==code}.id }
             val toolIds=mutableMapOf<String,Long>()
             tools.forEach { (key,t) -> toolIds[key]=db.saveTool(null,t.name,t.durability,t.maker,t.article,t.designation,t.note) }
             val operationIds=mutableMapOf<String,Long>()
