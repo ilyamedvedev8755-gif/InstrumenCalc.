@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import kotlin.math.ceil
 
-data class Part(val id: Long, val code: String, val name: String)
+data class Part(val id: Long, val code: String, val name: String, val material: String = "")
 data class Operation(val id: Long, val partId: Long, val name: String)
 data class Tool(val id: Long, val name: String, val article: String, val manufacturer: String, val designation: String, val durability: Int, val note: String)
 data class ToolUsage(val partId: Long, val partCode: String, val partName: String, val operationId: Long, val operationName: String)
@@ -58,7 +58,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         writableDatabase.insertOrThrow("parts", null, ContentValues().apply { put("code", code.trim()); put("name", name.trim()); put("material", material.trim()) })
     }
     fun parts(): List<Part> {
-        val out=mutableListOf<Part>(); readableDatabase.rawQuery("SELECT id,code,name FROM parts ORDER BY code",null).use { while(it.moveToNext()) out+=Part(it.getLong(0),it.getString(1),it.getString(2)) }; return out
+        val out=mutableListOf<Part>(); readableDatabase.rawQuery("SELECT id,code,name,material FROM parts ORDER BY code",null).use { while(it.moveToNext()) out+=Part(it.getLong(0),it.getString(1),it.getString(2),it.getString(3)) }; return out
     }
     fun addOperation(partId:Long,name:String) { writableDatabase.insertOrThrow("operations",null,ContentValues().apply{put("part_id",partId);put("name",name.trim())}) }
     fun addOperationAndGetId(partId:Long,name:String):Long = writableDatabase.insertOrThrow("operations",null,ContentValues().apply{put("part_id",partId);put("name",name.trim())})
