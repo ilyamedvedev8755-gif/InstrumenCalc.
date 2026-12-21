@@ -400,8 +400,69 @@ class MainActivity : Activity() {
         } catch(e:Exception) { toast("Ошибка экспорта: ${e.message}") }
     }
     private fun importDatabase() {
-        val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
-        startActivityForResult(i,importExcelCode)
+        AlertDialog.Builder(this).setTitle("Импорт базы из Excel")
+            .setMessage("Импорт заменит текущую базу данными из выбранной книги. Перед импортом сохраните резервную копию.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать файл") { _,_ ->
+                val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+                startActivityForResult(i,importExcelCode)
+            }.show()
+    }
+    private fun importWorkbook(uri:Uri) {
+        try {
+            val workbook=contentResolver.openInputStream(uri)?.use { XSSFWorkbook(it) } ?: throw IllegalStateException("Не удалось открыть файл")
+            fun value(row:org.apache.poi.ss.usermodel.Row?,index:Int):String {
+                val cell=row?.getCell(index) ?: return ""
+                return org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(cell).trim()
+            }
+            fun number(s:String)=s.replace(',','.').toDoubleOrNull()?.toInt()?.takeIf{it>0} ?: 1
+            data class ImportTool(val name:String,val article:String,val maker:String,val designation:String,val durability:Int,val note:String) {
+                fun key()=listOf(article.trim().lowercase(),maker.trim().lowercase(),designation.trim().lowercase(),name.trim().lowercase()).joinToString("|")
+            }
+            data class ImportAssignment(val partCode:String,val partName:String,val operation:String,val tool:ImportTool)
+            val ps=workbook.getSheet("Детали") ?: throw IllegalArgumentException("Нет листа «Детали»")
+            val importedParts=linkedMapOf<String,String>()
+            for(i in 1..ps.lastRowNum) {
+                val row=ps.getRow(i) ?: continue
+                val code=value(row,1); val name=value(row,2)
+                if(code.isNotBlank() && name.isNotBlank()) importedParts[code]=name
+            }
+            if(importedParts.isEmpty()) throw IllegalArgumentException("В файле нет деталей")
+            val tools=linkedMapOf<String,ImportTool>()
+            val cs=workbook.getSheet("Каталог инструментов")
+            if(cs!=null) for(i in 1..cs.lastRowNum) {
+                val row=cs.getRow(i) ?: continue
+                val t=ImportTool(value(row,0),value(row,1),value(row,2),value(row,3),number(value(row,4)),value(row,5))
+                if(t.name.isNotBlank() && t.maker.isNotBlank()) tools[t.key()]=t
+            }
+            val assignments=mutableListOf<ImportAssignment>()
+            val asheet=workbook.getSheet("Инструменты")
+            if(asheet!=null) for(i in 1..asheet.lastRowNum) {
+                val row=asheet.getRow(i) ?: continue
+                val code=value(row,0); val partName=value(row,1); val op=value(row,2)
+                val t=ImportTool(value(row,3),value(row,4),value(row,5),value(row,6),number(value(row,7)),value(row,8))
+                if(code.isNotBlank() && op.isNotBlank() && t.name.isNotBlank() && t.maker.isNotBlank()) {
+                    if(code !in importedParts) importedParts[code]=partName.ifBlank{code}
+                    if(!tools.containsKey(t.key())) tools[t.key()]=t
+                    assignments+=ImportAssignment(code,partName,op,t)
+                }
+            }
+            workbook.close()
+            db.clearAllData()
+            val partIds=mutableMapOf<String,Long>()
+            importedParts.forEach { (code,name) -> db.addPart(code,name,""); partIds[code]=db.parts().first{it.code==code}.id }
+            val toolIds=mutableMapOf<String,Long>()
+            tools.forEach { (key,t) -> toolIds[key]=db.saveTool(null,t.name,t.durability,t.maker,t.article,t.designation,t.note) }
+            val operationIds=mutableMapOf<String,Long>()
+            assignments.forEach { item ->
+                val pid=partIds[item.partCode] ?: return@forEach
+                val opKey=item.partCode+"::"+item.operation
+                val oid=operationIds.getOrPut(opKey) { db.addOperationAndGetId(pid,item.operation) }
+                val tid=toolIds.getOrPut(item.tool.key()) { db.saveTool(null,item.tool.name,item.tool.durability,item.tool.maker,item.tool.article,item.tool.designation,item.tool.note) }
+                db.attachToolToOperation(oid,tid,item.tool.durability)
+            }
+            toast("Импорт завершён: деталей ${importedParts.size}, карточек инструментов ${tools.size}")
+            home()
+        } catch(e:Exception) { toast("Ошибка импорта: ${e.message}") }
     }
     private fun backupDatabase() {
         val i=Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/octet-stream"; putExtra(Intent.EXTRA_TITLE,"instrument_calc_backup.db") }
