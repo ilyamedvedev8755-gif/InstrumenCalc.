@@ -53,6 +53,7 @@ class MainActivity : Activity() {
         title("Инструмент Расчёт")
         text("База деталей • операции • стойкость • производственные заказы")
         btn("База деталей и операций") { partsPage() }
+        btn("Общая база инструментов") { toolLibraryPage() }
         btn("Поиск инструмента по артикулу") { toolSearchPage() }
         btn("Производственный заказ и расчёт") { orderPage() }
         btn("Экспорт базы в Excel") { exportDatabase() }
@@ -103,7 +104,57 @@ class MainActivity : Activity() {
         }
         title("Инструменты в операции")
         db.toolsForOperation(opId).forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+        btn("Добавить существующий инструмент из общей базы") { chooseToolForOperation(opId,partId) }
+        btn("Открыть общую базу инструментов") { toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
+    }
+    private fun toolLibraryPage() {
+        scrollPage(); title("Общая база инструментов")
+        val q=input("Поиск по артикулу или наименованию")
+        btn("Найти") {
+            val term=q.text.toString().trim()
+            val found=if(term.isBlank()) db.allTools() else db.allTools().filter { it.article.contains(term,true) || it.name.contains(term,true) }
+            showToolLibrary(found)
+        }
+        btn("Показать все инструменты") { showToolLibrary(db.allTools()) }
+        btn("Создать карточку инструмента") { editToolPage(null) }
+        showToolLibrary(db.allTools())
+        btn("Назад") { home() }
+    }
+    private fun showToolLibrary(items:List<Tool>) {
+        title("Карточки: ${items.size}")
+        if(items.isEmpty()) text("В базе пока нет инструментов.")
+        items.forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+    }
+    private fun chooseToolForOperation(opId:Long,partId:Long) {
+        val items=db.allTools()
+        if(items.isEmpty()) { toast("Общая база пока пуста. Сначала создайте карточку."); toolLibraryPage(); return }
+        val labels=items.map { "${it.article} — ${it.name} (${it.manufacturer})" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Выберите инструмент").setItems(labels) { _,which ->
+            db.attachToolToOperation(opId,items[which].id)
+            toast("Инструмент привязан к операции")
+            operationPage(opId,partId)
+        }.setNegativeButton("Отмена",null).show()
+    }
+    private fun editToolPage(toolId:Long?) {
+        val old=toolId?.let { db.toolById(it) }
+        scrollPage(); title(if(old==null) "Новая карточка инструмента" else "Изменить карточку инструмента")
+        val name=input("Наименование инструмента").apply { setText(old?.name ?: "") }
+        val article=input("Артикул инструмента").apply { setText(old?.article ?: "") }
+        val maker=input("Производитель (обязательно)").apply { setText(old?.manufacturer ?: "") }
+        val designation=input("Обозначение").apply { setText(old?.designation ?: "") }
+        val life=input("Стойкость, деталей на инструмент",true).apply { if(old!=null)setText(old.durability.toString()) }
+        val note=input("Техническая информация / примечание").apply { setText(old?.note ?: "") }
+        btn("Сохранить карточку") {
+            val d=life.text.toString().toIntOrNull() ?: 0
+            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || d<=0) toast("Заполните наименование, артикул, производителя и стойкость больше нуля")
+            else {
+                val id=db.saveTool(toolId,name.text.toString(),d,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
+                toast("Карточка сохранена")
+                toolCardPage(id)
+            }
+        }
+        btn("Отмена") { if(old!=null)toolCardPage(old.id) else toolLibraryPage() }
     }
     private fun toolSearchPage() {
         scrollPage(); title("Поиск инструмента по артикулу")
@@ -135,6 +186,7 @@ class MainActivity : Activity() {
         text("Обозначение: ${t.designation}")
         text("Стойкость: ${t.durability} деталей")
         if(t.note.isNotBlank()) text("Примечание: ${t.note}")
+        btn("Редактировать карточку") { editToolPage(toolId) }
         title("Все места применения")
         val usages=db.toolUsages(toolId)
         if(usages.isEmpty()) text("Места применения не найдены.")
@@ -142,6 +194,7 @@ class MainActivity : Activity() {
             btn("Деталь ${u.partCode} — ${u.partName}; операция ${u.operationName}") { partPage(u.partId); operationPage(u.operationId,u.partId) }
         }
         btn("К результатам поиска") { showToolSearchResults(t.article) }
+        btn("Общая база инструментов") { toolLibraryPage() }
         btn("Главное меню") { home() }
     }
     private fun orderPage() {
