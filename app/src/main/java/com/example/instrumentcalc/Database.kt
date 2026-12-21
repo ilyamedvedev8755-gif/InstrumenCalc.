@@ -47,7 +47,6 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
         }
-    }
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE operation_tools ADD COLUMN durability INTEGER NOT NULL DEFAULT 1")
             db.execSQL("UPDATE operation_tools SET durability=COALESCE((SELECT durability FROM tools WHERE tools.id=operation_tools.tool_id),1)")
