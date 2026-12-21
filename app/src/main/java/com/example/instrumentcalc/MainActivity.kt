@@ -56,7 +56,7 @@ class MainActivity : Activity() {
         val outer = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xFFF4F6F8.toInt()) }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(20,16,20,16); setBackgroundColor(0xFFF4F6F8.toInt()) }
-        scroll.addView(content, ScrollView.LayoutParams(-1,-2))
+        scroll.addView(content)
         outer.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
         val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(4,7,4,7); setBackgroundColor(Color.WHITE); elevation=8f }
         fun navItem(label:String, action:()->Unit) {
