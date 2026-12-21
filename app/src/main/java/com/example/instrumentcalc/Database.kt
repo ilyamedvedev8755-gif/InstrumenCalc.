@@ -113,6 +113,8 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         readableDatabase.rawQuery("SELECT id,name FROM orders ORDER BY id DESC",null).use{while(it.moveToNext())out+=it.getLong(0) to it.getString(1)}
         return out
     }
+    fun updateOrderPart(itemId:Long,quantity:Int) { writableDatabase.update("order_items",ContentValues().apply{put("quantity",quantity)},"id=?",arrayOf(itemId.toString())) }
+    fun deleteOrderPart(itemId:Long) { writableDatabase.delete("order_items","id=?",arrayOf(itemId.toString())) }
     fun deleteOrder(orderId:Long) {
         writableDatabase.delete("order_items","order_id=?",arrayOf(orderId.toString()))
         writableDatabase.delete("orders","id=?",arrayOf(orderId.toString()))
