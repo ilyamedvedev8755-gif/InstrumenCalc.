@@ -123,15 +123,35 @@ class MainActivity : Activity() {
             if(code.text.isBlank() || name.text.isBlank()) toast("Укажите обозначение и наименование")
             else { db.addPart(code.text.toString(),name.text.toString(),material.text.toString()); toast("Деталь сохранена"); partsPage() }
         }
-        val parts=db.parts()
-        text("Существующие детали:")
-        parts.forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
+        title("Существующие детали")
+        db.parts().forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
         btn("Назад") { home() }
+    }
+    private fun editPartPage(partId:Long) {
+        val p=db.parts().firstOrNull{it.id==partId} ?: return partsPage()
+        scrollPage(); title("Редактирование детали")
+        val code=input("Обозначение",false).apply{setText(p.code)}
+        val name=input("Наименование").apply{setText(p.name)}
+        val material=input("Материал")
+        btn("Сохранить изменения") {
+            if(code.text.isBlank() || name.text.isBlank()) toast("Заполните обозначение и наименование")
+            else { db.updatePart(partId,code.text.toString(),name.text.toString(),material.text.toString()); partPage(partId) }
+        }
+        btn("Отмена") { partPage(partId) }
+    }
+    private fun editOperationPage(operationId:Long,partId:Long) {
+        val op=db.operations(partId).firstOrNull{it.id==operationId} ?: return partPage(partId)
+        scrollPage(); title("Редактирование операции")
+        val name=input("Название операции").apply{setText(op.name)}
+        btn("Сохранить") { if(name.text.isBlank()) toast("Введите название") else { db.updateOperation(operationId,name.text.toString()); operationPage(operationId,partId) } }
+        btn("Отмена") { operationPage(operationId,partId) }
     }
     private fun partPage(partId: Long) {
         selectedPartId=partId
         val p=db.parts().firstOrNull { it.id==partId } ?: return partsPage()
         scrollPage(); title("${p.code} — ${p.name}")
+        btn("Изменить деталь") { editPartPage(p.id) }
+        btn("Удалить деталь") { AlertDialog.Builder(this).setTitle("Удалить деталь?").setMessage("Будут удалены её операции и привязки инструментов.").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deletePart(partId); partsPage() }.show() }
         title("Операции")
         val opName=input("Название / номер операции")
         btn("Добавить операцию") {
@@ -146,6 +166,8 @@ class MainActivity : Activity() {
         selectedOpId=opId
         val op=db.operations(partId).firstOrNull { it.id==opId } ?: return partPage(partId)
         scrollPage(); title("Инструменты: ${op.name}")
+        btn("Изменить название операции") { editOperationPage(opId,partId) }
+        btn("Удалить операцию") { AlertDialog.Builder(this).setTitle("Удалить операцию?").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deleteOperation(opId); partPage(partId) }.show() }
         val toolName=input("Наименование инструмента")
         val article=input("Артикул инструмента")
         val maker=input("Производитель (обязательно)")
@@ -158,7 +180,18 @@ class MainActivity : Activity() {
             else { db.addTool(opId,toolName.text.toString(),d,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString()); operationPage(opId,partId) }
         }
         title("Инструменты в операции")
-        db.toolsForOperation(opId).forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+        db.toolsForOperation(opId).forEach { t ->
+            btn("${t.article} — ${t.name} (${t.manufacturer}); стойкость: ${t.durability}") { toolCardPage(t.id) }
+            btn("Изменить стойкость / отвязать: ${t.article}") {
+                val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(t.durability.toString()) }
+                AlertDialog.Builder(this).setTitle("Стойкость для этой операции").setView(field)
+                    .setNeutralButton("Отвязать") { _,_ -> db.detachToolFromOperation(opId,t.id); operationPage(opId,partId) }
+                    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_ ->
+                        val d=field.text.toString().toIntOrNull() ?: 0
+                        if(d<=0) toast("Стойкость должна быть больше нуля") else { db.setOperationToolDurability(opId,t.id,d); operationPage(opId,partId) }
+                    }.show()
+            }
+        }
         btn("Добавить существующий инструмент из общей базы") { chooseToolForOperation(opId,partId) }
         btn("Открыть общую базу инструментов") { toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
