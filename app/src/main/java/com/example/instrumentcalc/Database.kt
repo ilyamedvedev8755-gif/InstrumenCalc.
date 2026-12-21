@@ -86,4 +86,47 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
     fun orderItems(orderId:Long):List<OrderPart>{val out=mutableListOf<OrderPart>();readableDatabase.rawQuery("SELECT id,part_id,quantity FROM order_items WHERE order_id=? ORDER BY id",arrayOf(orderId.toString())).use{while(it.moveToNext())out+=OrderPart(it.getLong(0),it.getLong(1),it.getInt(2))};return out}
     fun calculate(orderId:Long,reservePercent:Int):List<NeedRow>{val out=mutableListOf<NeedRow>();val sql="SELECT p.id,p.code,p.name,o.name,t.name,t.article,t.manufacturer,t.designation,ot.durability,oi.quantity FROM order_items oi JOIN parts p ON p.id=oi.part_id JOIN operations o ON o.part_id=p.id JOIN operation_tools ot ON ot.operation_id=o.id JOIN tools t ON t.id=ot.tool_id WHERE oi.order_id=? ORDER BY p.code,o.id,t.id";readableDatabase.rawQuery(sql,arrayOf(orderId.toString())).use{while(it.moveToNext()){val d=it.getInt(8);val q=it.getInt(9);val raw=if(d>0)q.toDouble()/d else 0.0;out+=NeedRow(it.getLong(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5),it.getString(6),it.getString(7),d,ceil(raw).toInt(),ceil(raw*(1.0+reservePercent/100.0)).toInt(),raw)}};return out}
     fun summary(rows:List<NeedRow>,reservePercent:Int=10):List<SummaryRow>{return rows.groupBy{val identity=if(it.article.isNotBlank())it.article.trim().lowercase()else it.tool.trim().lowercase();listOf(it.partId.toString(),identity,it.manufacturer.trim().lowercase(),it.designation.trim().lowercase())}.map{(_,v)->val f=v.first();SummaryRow(f.partId,f.partCode,f.partName,f.tool,f.article,f.manufacturer,ceil(v.sumOf{it.rawNeed}*(1.0+reservePercent/100.0)).toInt())}.sortedWith(compareBy<SummaryRow>{it.partCode}.thenBy{it.article}.thenBy{it.tool})}
+    fun updatePart(id:Long,code:String,name:String,material:String) {
+        writableDatabase.update("parts",ContentValues().apply{put("code",code.trim());put("name",name.trim());put("material",material.trim())},"id=?",arrayOf(id.toString()))
+    }
+    fun deletePart(id:Long) {
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.execSQL("DELETE FROM operation_tools WHERE operation_id IN (SELECT id FROM operations WHERE part_id=?)",arrayOf(id))
+            writableDatabase.delete("operations","part_id=?",arrayOf(id.toString()))
+            writableDatabase.delete("order_items","part_id=?",arrayOf(id.toString()))
+            writableDatabase.delete("parts","id=?",arrayOf(id.toString()))
+            writableDatabase.setTransactionSuccessful()
+        } finally { writableDatabase.endTransaction() }
+    }
+    fun updateOperation(id:Long,name:String) {
+        writableDatabase.update("operations",ContentValues().apply{put("name",name.trim())},"id=?",arrayOf(id.toString()))
+    }
+    fun deleteOperation(id:Long) { writableDatabase.delete("operations","id=?",arrayOf(id.toString())) }
+    fun detachToolFromOperation(operationId:Long,toolId:Long) {
+        writableDatabase.delete("operation_tools","operation_id=? AND tool_id=?",arrayOf(operationId.toString(),toolId.toString()))
+    }
+    fun deleteTool(toolId:Long) { writableDatabase.delete("tools","id=?",arrayOf(toolId.toString())) }
+    fun orders():List<Pair<Long,String>> {
+        val out=mutableListOf<Pair<Long,String>>()
+        readableDatabase.rawQuery("SELECT id,name FROM orders ORDER BY id DESC",null).use{while(it.moveToNext())out+=it.getLong(0) to it.getString(1)}
+        return out
+    }
+    fun deleteOrder(orderId:Long) {
+        writableDatabase.delete("order_items","order_id=?",arrayOf(orderId.toString()))
+        writableDatabase.delete("orders","id=?",arrayOf(orderId.toString()))
+    }
+    fun clearAllData() {
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.delete("operation_tools",null,null)
+            writableDatabase.delete("order_items",null,null)
+            writableDatabase.delete("operations",null,null)
+            writableDatabase.delete("orders",null,null)
+            writableDatabase.delete("parts",null,null)
+            writableDatabase.delete("tools",null,null)
+            writableDatabase.setTransactionSuccessful()
+        } finally { writableDatabase.endTransaction() }
+    }
+
 }
