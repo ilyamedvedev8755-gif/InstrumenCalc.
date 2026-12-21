@@ -381,7 +381,10 @@ class MainActivity : Activity() {
                 val wb=XSSFWorkbook()
                 val ps=wb.createSheet("Детали")
                 listOf("ID","Код","Наименование","Материал").forEachIndexed{i,s->ps.createRow(0).createCell(i).setCellValue(s)}
-                db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name) }
+                db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name); r.createCell(3).setCellValue("") }
+                val catalog=wb.createSheet("Каталог инструментов")
+                listOf("Наименование","Артикул","Производитель","Обозначение","Стойкость по умолчанию","Примечание").forEachIndexed{i,s->catalog.createRow(0).createCell(i).setCellValue(s)}
+                db.allTools().forEachIndexed { idx,t -> val r=catalog.createRow(idx+1); listOf(t.name,t.article,t.manufacturer,t.designation).forEachIndexed{i,v->r.createCell(i).setCellValue(v)}; r.createCell(4).setCellValue(t.durability.toDouble()); r.createCell(5).setCellValue(t.note) }
                 val os=wb.createSheet("Инструменты")
                 listOf("Код детали","Деталь","Операция","Наименование инструмента","Артикул","Производитель","Обозначение","Стойкость, деталей","Примечание").forEachIndexed{i,s->os.createRow(0).createCell(i).setCellValue(s)}
                 var rowNum=1
