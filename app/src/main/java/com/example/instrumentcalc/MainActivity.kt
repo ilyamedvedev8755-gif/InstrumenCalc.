@@ -283,6 +283,11 @@ class MainActivity : Activity() {
         text("Стойкость: ${t.durability} деталей")
         if(t.note.isNotBlank()) text("Примечание: ${t.note}")
         btn("Редактировать карточку") { editToolPage(toolId) }
+        btn("Удалить карточку инструмента") {
+            AlertDialog.Builder(this).setTitle("Удалить инструмент?")
+                .setMessage("Инструмент будет удалён из общей базы и из всех операций.")
+                .setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deleteTool(toolId); toolLibraryPage() }.show()
+        }
         title("Все места применения")
         val usages=db.toolUsages(toolId)
         if(usages.isEmpty()) text("Места применения не найдены.")
