@@ -644,7 +644,7 @@ class MainActivity : Activity() {
                 return org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(cell).trim()
             }
             fun number(s:String)=s.replace(',','.').toDoubleOrNull()?.toInt()?.takeIf{it>0} ?: 1
-            data class ImportTool(val name:String,val article:String,val maker:String,val designation:String,val durability:Int,val note:String) {
+            data class ImportTool(val name:String,val article:String,val maker:String,val designation:String,val durability:Double,val note:String) {
                 fun key()=listOf(article.trim().lowercase(),maker.trim().lowercase(),designation.trim().lowercase(),name.trim().lowercase()).joinToString("|")
             }
             data class ImportAssignment(val partCode:String,val partName:String,val operation:String,val tool:ImportTool)
@@ -680,13 +680,13 @@ class MainActivity : Activity() {
             val partIds=mutableMapOf<String,Long>()
             importedParts.forEach { (code,name) -> db.addPart(code,name,value(ps.getRow((1..ps.lastRowNum).firstOrNull { value(ps.getRow(it),1)==code } ?: 1),3)); partIds[code]=db.parts().first{it.code==code}.id }
             val toolIds=mutableMapOf<String,Long>()
-            tools.forEach { (key,t) -> toolIds[key]=db.saveTool(null,t.name,t.durability,t.maker,t.article,t.designation,t.note) }
+            tools.forEach { (key,t) -> toolIds[key]=db.saveTool(null,t.name,1,t.maker,t.article,t.designation,t.note) }
             val operationIds=mutableMapOf<String,Long>()
             assignments.forEach { item ->
                 val pid=partIds[item.partCode] ?: return@forEach
                 val opKey=item.partCode+"::"+item.operation
                 val oid=operationIds.getOrPut(opKey) { db.addOperationAndGetId(pid,item.operation) }
-                val tid=toolIds.getOrPut(item.tool.key()) { db.saveTool(null,item.tool.name,item.tool.durability,item.tool.maker,item.tool.article,item.tool.designation,item.tool.note) }
+                val tid=toolIds.getOrPut(item.tool.key()) { db.saveTool(null,item.tool.name,1,item.tool.maker,item.tool.article,item.tool.designation,item.tool.note) }
                 db.attachToolToOperation(oid,tid,item.tool.durability)
             }
             toast("Импорт завершён: деталей ${importedParts.size}, карточек инструментов ${tools.size}")
