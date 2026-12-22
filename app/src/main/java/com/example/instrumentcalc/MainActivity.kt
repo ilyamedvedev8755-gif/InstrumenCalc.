@@ -64,6 +64,20 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s:android.text.Editable?) {}
         })
     }
+    private fun issueHero(subtitle:String) {
+        val hero=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(16),dp(15),dp(12),dp(15))
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF062C63.toInt(),0xFF1675CE.toInt())).apply { cornerRadius=dp(20).toFloat() }
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,0,0,dp(12)) }; elevation=dp(3).toFloat()
+        }
+        val words=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f) }
+        words.addView(TextView(this).apply { text="РАСЧЁТ ВЫДАЧИ\nИНСТРУМЕНТА"; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        words.addView(TextView(this).apply { text=subtitle; textSize=13f; setTextColor(0xFFDCEBFF.toInt()); setPadding(0,dp(5),0,0) })
+        hero.addView(words)
+        hero.addView(TextView(this).apply { text="🔧\n⚙"; textSize=27f; gravity=android.view.Gravity.CENTER; setTextColor(Color.WHITE); layoutParams=LinearLayout.LayoutParams(dp(58),dp(58)) })
+        root.addView(hero)
+    }
     private fun fieldBackground() = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(8).toFloat(); setStroke(dp(2),Color.BLACK) }
     private fun formatLife(value:Double):String = if(value % 1.0 == 0.0) value.toLong().toString() else value.toString().replace(".",",")
     private fun parseLife(value:String):Double? = value.trim().replace(",",".").toDoubleOrNull()?.takeIf { it > 0.0 }
@@ -521,7 +535,7 @@ class MainActivity : Activity() {
         btn("Главное меню") { home() }
     }
     private fun issueCalculationPage() {
-        scrollPage(); title("РАСЧЁТ ВЫДАЧИ ИНСТРУМЕНТА")
+        scrollPage(); issueHero("Планирование потребности по выбранной операции")
         text("Выберите деталь и операцию через поиск, укажите количество деталей. Формула: количество деталей × стойкость × 1,10.")
         val parts=db.parts()
         if(parts.isEmpty()) { text("Сначала добавьте детали и назначьте инструменты."); btn("Открыть базу деталей") { partsPage() }; return }
@@ -530,7 +544,7 @@ class MainActivity : Activity() {
     }
     private fun issueCalculationSelectedPart(partId:Long) {
         val part=db.parts().firstOrNull { it.id==partId } ?: return issueCalculationPage()
-        scrollPage(); title("РАСЧЁТ ВЫДАЧИ ИНСТРУМЕНТА")
+        scrollPage(); issueHero("Выберите операцию и количество деталей")
         text("Деталь: ${part.code} — ${part.name}")
         val ops=db.operations(part.id)
         if(ops.isEmpty()) { text("У этой детали пока нет операций."); btn("Назад") { issueCalculationPage() }; return }
