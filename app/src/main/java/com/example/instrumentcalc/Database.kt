@@ -13,8 +13,10 @@ data class ToolUsage(val partId: Long, val partCode: String, val partName: Strin
 data class OrderPart(val id: Long, val partId: Long, val quantity: Int)
 data class NeedRow(val partId: Long, val partCode: String, val partName: String, val operation: String, val tool: String, val article: String, val manufacturer: String, val designation: String, val durability: Double, val baseNeed: Int, val reserveNeed: Int, val rawNeed: Double)
 data class SummaryRow(val partId: Long, val partCode: String, val partName: String, val tool: String, val article: String, val manufacturer: String, val quantity: Int)
+data class Warehouse(val id:Long,val name:String)
+data class WarehouseStock(val warehouseId:Long,val warehouseName:String,val toolId:Long,val quantity:Int)
 
-class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", null, 4) {
+class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE parts(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, material TEXT DEFAULT '')")
         db.execSQL("CREATE TABLE operations(id INTEGER PRIMARY KEY AUTOINCREMENT, part_id INTEGER NOT NULL, name TEXT NOT NULL)")
@@ -25,6 +27,8 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         db.execSQL("CREATE INDEX idx_ops_part ON operations(part_id)")
         db.execSQL("CREATE INDEX idx_operation_tools_tool ON operation_tools(tool_id)")
         db.execSQL("CREATE INDEX idx_tools_article ON tools(article COLLATE NOCASE)")
+        db.execSQL("CREATE TABLE warehouses(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+        db.execSQL("CREATE TABLE warehouse_stock(warehouse_id INTEGER NOT NULL, tool_id INTEGER NOT NULL, quantity INTEGER NOT NULL DEFAULT 0 CHECK(quantity>=0), PRIMARY KEY(warehouse_id,tool_id), FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE CASCADE, FOREIGN KEY(tool_id) REFERENCES tools(id) ON DELETE CASCADE)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -50,6 +54,10 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE operation_tools ADD COLUMN durability INTEGER NOT NULL DEFAULT 1")
             db.execSQL("UPDATE operation_tools SET durability=COALESCE((SELECT durability FROM tools WHERE tools.id=operation_tools.tool_id),1)")
+        }
+        if (oldVersion < 5) {
+            db.execSQL("CREATE TABLE warehouses(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+            db.execSQL("CREATE TABLE warehouse_stock(warehouse_id INTEGER NOT NULL, tool_id INTEGER NOT NULL, quantity INTEGER NOT NULL DEFAULT 0 CHECK(quantity>=0), PRIMARY KEY(warehouse_id,tool_id), FOREIGN KEY(warehouse_id) REFERENCES warehouses(id) ON DELETE CASCADE, FOREIGN KEY(tool_id) REFERENCES tools(id) ON DELETE CASCADE)")
         }
     }
     private fun toolFromCursor(c: android.database.Cursor) = Tool(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getDouble(5),c.getString(6))
@@ -82,6 +90,42 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
     fun searchToolsByArticle(query:String):List<Tool> { val q=query.trim();if(q.isEmpty())return emptyList();val out=mutableListOf<Tool>();readableDatabase.rawQuery("SELECT $toolColumns FROM tools WHERE article LIKE ? COLLATE NOCASE ORDER BY article,manufacturer,name",arrayOf("%$q%")).use{while(it.moveToNext())out+=toolFromCursor(it)};return out }
     fun toolUsages(toolId:Long):List<ToolUsage> { val out=mutableListOf<ToolUsage>();val sql="SELECT p.id,p.code,p.name,o.id,o.name FROM operation_tools ot JOIN operations o ON o.id=ot.operation_id JOIN parts p ON p.id=o.part_id WHERE ot.tool_id=? ORDER BY p.code,o.id";readableDatabase.rawQuery(sql,arrayOf(toolId.toString())).use{while(it.moveToNext())out+=ToolUsage(it.getLong(0),it.getString(1),it.getString(2),it.getLong(3),it.getString(4))};return out }
     fun toolsForPart(partId:Long):List<String> { val out=mutableListOf<String>();readableDatabase.rawQuery("SELECT o.name || ' → ' || t.name || ' (артикул: ' || t.article || ', производитель: ' || t.manufacturer || ', стойкость: ' || ot.durability || ')' FROM operations o JOIN operation_tools ot ON ot.operation_id=o.id JOIN tools t ON t.id=ot.tool_id WHERE o.part_id=? ORDER BY o.id,t.id",arrayOf(partId.toString())).use{while(it.moveToNext())out+=it.getString(0)};return out }
+    fun warehouses():List<Warehouse> {
+        val out=mutableListOf<Warehouse>()
+        readableDatabase.rawQuery("SELECT id,name FROM warehouses ORDER BY name COLLATE NOCASE",null).use { while(it.moveToNext()) out+=Warehouse(it.getLong(0),it.getString(1)) }
+        return out
+    }
+    fun createWarehouse(name:String):Long = writableDatabase.insertOrThrow("warehouses",null,ContentValues().apply{put("name",name.trim())})
+    fun deleteWarehouse(id:Long) {
+        writableDatabase.delete("warehouse_stock","warehouse_id=?",arrayOf(id.toString()))
+        writableDatabase.delete("warehouses","id=?",arrayOf(id.toString()))
+    }
+    fun warehouseStock(warehouseId:Long):List<WarehouseStock> {
+        val out=mutableListOf<WarehouseStock>()
+        val sql="SELECT ws.warehouse_id,w.name,ws.tool_id,ws.quantity FROM warehouse_stock ws JOIN warehouses w ON w.id=ws.warehouse_id WHERE ws.warehouse_id=? ORDER BY ws.quantity DESC,ws.tool_id"
+        readableDatabase.rawQuery(sql,arrayOf(warehouseId.toString())).use { while(it.moveToNext()) out+=WarehouseStock(it.getLong(0),it.getString(1),it.getLong(2),it.getInt(3)) }
+        return out
+    }
+    fun stockForTool(toolId:Long):List<WarehouseStock> {
+        val out=mutableListOf<WarehouseStock>()
+        val sql="SELECT ws.warehouse_id,w.name,ws.tool_id,ws.quantity FROM warehouse_stock ws JOIN warehouses w ON w.id=ws.warehouse_id WHERE ws.tool_id=? ORDER BY w.name COLLATE NOCASE"
+        readableDatabase.rawQuery(sql,arrayOf(toolId.toString())).use { while(it.moveToNext()) out+=WarehouseStock(it.getLong(0),it.getString(1),it.getLong(2),it.getInt(3)) }
+        return out
+    }
+    fun changeStock(warehouseId:Long,toolId:Long,delta:Int) {
+        require(delta!=0)
+        writableDatabase.beginTransaction()
+        try {
+            val current=writableDatabase.rawQuery("SELECT quantity FROM warehouse_stock WHERE warehouse_id=? AND tool_id=?",arrayOf(warehouseId.toString(),toolId.toString())).use { if(it.moveToFirst()) it.getInt(0) else 0 }
+            val next=current+delta
+            require(next>=0) { "На складе недостаточно инструмента для списания" }
+            writableDatabase.insertWithOnConflict("warehouse_stock",null,ContentValues().apply{put("warehouse_id",warehouseId);put("tool_id",toolId);put("quantity",next)},SQLiteDatabase.CONFLICT_REPLACE)
+            writableDatabase.setTransactionSuccessful()
+        } finally { writableDatabase.endTransaction() }
+    }
+    fun totalStock(toolId:Long):Int {
+        readableDatabase.rawQuery("SELECT COALESCE(SUM(quantity),0) FROM warehouse_stock WHERE tool_id=?",arrayOf(toolId.toString())).use { return if(it.moveToFirst()) it.getInt(0) else 0 }
+    }
     fun createOrder(name:String):Long=writableDatabase.insertOrThrow("orders",null,ContentValues().apply{put("name",name.trim())})
     fun addOrderPart(orderId:Long,partId:Long,quantity:Int){writableDatabase.insertOrThrow("order_items",null,ContentValues().apply{put("order_id",orderId);put("part_id",partId);put("quantity",quantity)})}
     fun orderItems(orderId:Long):List<OrderPart>{val out=mutableListOf<OrderPart>();readableDatabase.rawQuery("SELECT id,part_id,quantity FROM order_items WHERE order_id=? ORDER BY id",arrayOf(orderId.toString())).use{while(it.moveToNext())out+=OrderPart(it.getLong(0),it.getLong(1),it.getInt(2))};return out}
