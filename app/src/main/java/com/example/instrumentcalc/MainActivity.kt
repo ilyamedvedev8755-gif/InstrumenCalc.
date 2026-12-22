@@ -600,9 +600,17 @@ class MainActivity : Activity() {
             if(tools.isEmpty()) toast("Сначала создайте карточки инструментов")
             else {
                 scrollPage(); title("Добавить инструмент на склад")
+                var selectedTool:Tool?=null
                 searchPicker("Поиск по артикулу или названию",tools,{"${it.article} — ${it.name} (${it.manufacturer})"}) { tool ->
-                    val qty=input("Количество для добавления",true).text.toString().toIntOrNull() ?: 0
-                    if(qty<=0) toast("Введите количество больше нуля")
+                    selectedTool=tool
+                    toast("Выбран инструмент: ${tool.name}")
+                }
+                val amount=input("Количество для добавления",true)
+                btn("Добавить выбранный инструмент") {
+                    val tool=selectedTool
+                    val qty=amount.text.toString().toIntOrNull() ?: 0
+                    if(tool==null) toast("Сначала выберите инструмент из результатов поиска")
+                    else if(qty<=0) toast("Введите количество больше нуля")
                     else { db.changeStock(warehouseId,tool.id,qty); warehouseDetailPage(warehouseId) }
                 }
                 btn("Назад") { warehouseDetailPage(warehouseId) }
