@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.*
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -84,10 +85,17 @@ class MainActivity : Activity() {
     private fun fieldBackground() = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(8).toFloat(); setStroke(dp(2),Color.BLACK) }
     private fun formatLife(value:Double):String = if(value % 1.0 == 0.0) value.toLong().toString() else value.toString().replace(".",",")
     private fun parseLife(value:String):Double? = value.trim().replace(",",".").toDoubleOrNull()?.takeIf { it > 0.0 }
+    private fun buttonColor(label:String):Int = when {
+        label.contains("экспорт",true) || label.contains("выгруз",true) -> 0xFF238443.toInt()
+        label.contains("импорт",true) -> 0xFFEF8B22.toInt()
+        else -> 0xFF1565C0.toInt()
+    }
     private fun btn(s: String, f: () -> Unit) {
         root.addView(Button(this).apply {
             text=s; textSize=15f; isAllCaps=false; setTextColor(Color.WHITE)
-            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF1565C0.toInt(),0xFF1976D2.toInt())).apply{cornerRadius=22f}
+            val color=buttonColor(s)
+            val endColor=if(color==0xFF238443.toInt()) 0xFF2E9D55.toInt() else if(color==0xFFEF8B22.toInt()) 0xFFFFA33A.toInt() else 0xFF1976D2.toInt()
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(color,endColor)).apply{cornerRadius=22f}
             setPadding(18,14,18,14)
             layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,6,0,6)}
             elevation=3f
@@ -118,19 +126,22 @@ class MainActivity : Activity() {
         navItem("⌂","Главная") { home() }; navItem("▥","Отчёты") { if(activeOrderId>0) reportPage() else orderPage() }
         navItem("▤","База") { toolLibraryPage() }; navItem("ⓘ","О программе") { aboutPage() }
         outer.addView(nav, LinearLayout.LayoutParams(-1,-2)); setContentView(outer); root=content
-        val top=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(16,14,12,14)
-            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF063575.toInt(),0xFF1264B5.toInt())); elevation=4f
+        val banner=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            background=GradientDrawable().apply { setColor(0xFF123D66.toInt()); cornerRadius=dp(16).toFloat() }
+            clipToOutline=true
+            layoutParams=LinearLayout.LayoutParams(-1,dp(150)).apply { setMargins(0,0,0,dp(12)) }
+            contentDescription="Ассортимент металлорежущего инструмента"
         }
-        top.addView(TextView(this).apply {
-            text="ВЫДАЧА ИНСТРУМЕНТА"; textSize=17f; maxLines=2; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
-            gravity=android.view.Gravity.CENTER_VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
-        })
-        top.addView(Button(this).apply {
-            text="▦ Excel"; textSize=12f; minHeight=dp(44); isAllCaps=false; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF073B78.toInt())
-            background=GradientDrawable().apply{setColor(0xFFF4F8FF.toInt());cornerRadius=20f}; setPadding(dp(10),dp(8),dp(10),dp(8)); setOnClickListener{exportDatabase()}
-        })
-        content.addView(top); content.addView(Space(this).apply{minimumHeight=12})
+        content.addView(banner)
+        Thread {
+            try {
+                val url=java.net.URL("https://static.tildacdn.com/tild6636-3031-4533-a534-383333666363/Company.png")
+                val connection=url.openConnection().apply { connectTimeout=7000; readTimeout=7000 }
+                val bitmap=connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                if(bitmap!=null) runOnUiThread { banner.setImageBitmap(bitmap) }
+            } catch (_:Exception) { }
+        }.start()
     }
     private fun dashboardRow(a:String,ad:String,af:()->Unit,b:String,bd:String,bf:()->Unit) {
         fun add(label:String,detail:String,icon:String,action:()->Unit) {
@@ -166,7 +177,21 @@ class MainActivity : Activity() {
         root.addView(hero)
         dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
-        btn("Расчёт выдачи инструмента") { issueCalculationPage() }
+        val calcCard=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(14),dp(12),dp(12),dp(12)); minimumHeight=dp(76)
+            background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFFC5DAFA.toInt())}
+            elevation=dp(2).toFloat(); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(4),0,dp(4))}
+            setOnClickListener{issueCalculationPage()}
+        }
+        calcCard.addView(TextView(this).apply{text="▤";textSize=27f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(dp(42),-2)})
+        calcCard.addView(LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f); setPadding(dp(8),0,dp(4),0)
+            addView(TextView(this@MainActivity).apply{text="Расчёт выдачи инструмента";textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
+            addView(TextView(this@MainActivity).apply{text="Расчёт потребности по плану";textSize=12f;setTextColor(0xFF24446F.toInt());setPadding(0,dp(3),0,0)})
+        })
+        calcCard.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())})
+        root.addView(calcCard)
         title("Статистика базы")
         val partCount=db.parts().size; val toolCount=db.allTools().size
         val operationCount=db.parts().sumOf { db.operations(it.id).size }
@@ -437,7 +462,15 @@ class MainActivity : Activity() {
     private fun showToolLibrary(items:List<Tool>) {
         title("Карточки: ${items.size}")
         if(items.isEmpty()) text("В базе пока нет инструментов.")
-        items.forEach { t -> btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) } }
+        items.forEach { t ->
+            root.addView(Button(this).apply {
+                text="${t.article} — ${t.name} (${t.manufacturer})"; textSize=15f; isAllCaps=false; setTextColor(0xFF073B45.toInt())
+                background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF73D6D0.toInt(),0xFF42BDB6.toInt())).apply { cornerRadius=dp(14).toFloat() }
+                setPadding(dp(16),dp(14),dp(16),dp(14))
+                layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(5),0,dp(5)) }
+                setOnClickListener { toolCardPage(t.id) }
+            })
+        }
     }
     private fun createAndAttachTool(opId:Long,partId:Long) {
         scrollPage()
@@ -541,7 +574,7 @@ class MainActivity : Activity() {
         btn("Главное меню") { home() }
     }
     private fun issueCalculationPage() {
-        scrollPage(); issueHero("Планирование потребности по выбранной операции")
+        scrollPage(); title("Расчёт выдачи инструмента")
         text("Выберите деталь и операцию через поиск, укажите количество деталей. Формула: количество деталей × стойкость × 1,10.")
         val parts=db.parts()
         if(parts.isEmpty()) { text("Сначала добавьте детали и назначьте инструменты."); btn("Открыть базу деталей") { partsPage() }; return }
@@ -550,7 +583,7 @@ class MainActivity : Activity() {
     }
     private fun issueCalculationSelectedPart(partId:Long) {
         val part=db.parts().firstOrNull { it.id==partId } ?: return issueCalculationPage()
-        scrollPage(); issueHero("Выберите операцию и количество деталей")
+        scrollPage(); title("Расчёт выдачи инструмента")
         text("Деталь: ${part.code} — ${part.name}")
         val ops=db.operations(part.id)
         if(ops.isEmpty()) { text("У этой детали пока нет операций."); btn("Назад") { issueCalculationPage() }; return }
@@ -558,7 +591,7 @@ class MainActivity : Activity() {
         btn("Выбрать другую деталь") { issueCalculationPage() }
     }
     private fun issueCalculationSelectedOperation(part:Part,op:Operation) {
-        scrollPage(); title("РАСЧЁТ ВЫДАЧИ ИНСТРУМЕНТА")
+        scrollPage(); title("Расчёт выдачи инструмента")
         text("Деталь: ${part.code} — ${part.name}\nОперация: ${op.name}")
         val quantity=input("Количество деталей к изготовлению",true)
         val result=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; root.addView(result)
