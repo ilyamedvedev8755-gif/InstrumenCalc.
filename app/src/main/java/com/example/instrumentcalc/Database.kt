@@ -8,10 +8,10 @@ import kotlin.math.ceil
 
 data class Part(val id: Long, val code: String, val name: String, val material: String = "")
 data class Operation(val id: Long, val partId: Long, val name: String)
-data class Tool(val id: Long, val name: String, val article: String, val manufacturer: String, val designation: String, val durability: Int, val note: String)
+data class Tool(val id: Long, val name: String, val article: String, val manufacturer: String, val designation: String, val durability: Double, val note: String)
 data class ToolUsage(val partId: Long, val partCode: String, val partName: String, val operationId: Long, val operationName: String)
 data class OrderPart(val id: Long, val partId: Long, val quantity: Int)
-data class NeedRow(val partId: Long, val partCode: String, val partName: String, val operation: String, val tool: String, val article: String, val manufacturer: String, val designation: String, val durability: Int, val baseNeed: Int, val reserveNeed: Int, val rawNeed: Double)
+data class NeedRow(val partId: Long, val partCode: String, val partName: String, val operation: String, val tool: String, val article: String, val manufacturer: String, val designation: String, val durability: Double, val baseNeed: Int, val reserveNeed: Int, val rawNeed: Double)
 data class SummaryRow(val partId: Long, val partCode: String, val partName: String, val tool: String, val article: String, val manufacturer: String, val quantity: Int)
 
 class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", null, 4) {
@@ -52,7 +52,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
             db.execSQL("UPDATE operation_tools SET durability=COALESCE((SELECT durability FROM tools WHERE tools.id=operation_tools.tool_id),1)")
         }
     }
-    private fun toolFromCursor(c: android.database.Cursor) = Tool(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getInt(5),c.getString(6))
+    private fun toolFromCursor(c: android.database.Cursor) = Tool(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getString(4),c.getDouble(5),c.getString(6))
     private val toolColumns = "id,name,article,manufacturer,designation,durability,note"
     fun addPart(code: String, name: String, material: String) {
         writableDatabase.insertOrThrow("parts", null, ContentValues().apply { put("code", code.trim()); put("name", name.trim()); put("material", material.trim()) })
@@ -73,8 +73,8 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         }
         return writableDatabase.insertOrThrow("tools",null,values)
     }
-    fun attachToolToOperation(operationId:Long,toolId:Long,durability:Int?=null) { val life=durability ?: (toolById(toolId)?.durability ?: 1); writableDatabase.insertWithOnConflict("operation_tools",null,ContentValues().apply{put("operation_id",operationId);put("tool_id",toolId);put("durability",life)},SQLiteDatabase.CONFLICT_REPLACE) }
-    fun setOperationToolDurability(operationId:Long,toolId:Long,durability:Int) { writableDatabase.update("operation_tools",ContentValues().apply{put("durability",durability)},"operation_id=? AND tool_id=?",arrayOf(operationId.toString(),toolId.toString())) }
+    fun attachToolToOperation(operationId:Long,toolId:Long,durability:Double?=null) { val life=durability ?: (toolById(toolId)?.durability ?: 1); writableDatabase.insertWithOnConflict("operation_tools",null,ContentValues().apply{put("operation_id",operationId);put("tool_id",toolId);put("durability",life)},SQLiteDatabase.CONFLICT_REPLACE) }
+    fun setOperationToolDurability(operationId:Long,toolId:Long,durability:Double) { writableDatabase.update("operation_tools",ContentValues().apply{put("durability",durability)},"operation_id=? AND tool_id=?",arrayOf(operationId.toString(),toolId.toString())) }
     fun addTool(operationId:Long,name:String,durability:Int,manufacturer:String,article:String,designation:String,note:String):Long { val id=saveTool(null,name,durability,manufacturer,article,designation,note);attachToolToOperation(operationId,id);return id }
     fun allTools():List<Tool> { val out=mutableListOf<Tool>();readableDatabase.rawQuery("SELECT $toolColumns FROM tools ORDER BY article,manufacturer,name",null).use{while(it.moveToNext())out+=toolFromCursor(it)};return out }
     fun toolsForOperation(operationId:Long):List<Tool> { val out=mutableListOf<Tool>();readableDatabase.rawQuery("SELECT t.id,t.name,t.article,t.manufacturer,t.designation,ot.durability,t.note FROM tools t JOIN operation_tools ot ON ot.tool_id=t.id WHERE ot.operation_id=? ORDER BY t.article,t.name",arrayOf(operationId.toString())).use{while(it.moveToNext())out+=toolFromCursor(it)};return out }
@@ -85,7 +85,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
     fun createOrder(name:String):Long=writableDatabase.insertOrThrow("orders",null,ContentValues().apply{put("name",name.trim())})
     fun addOrderPart(orderId:Long,partId:Long,quantity:Int){writableDatabase.insertOrThrow("order_items",null,ContentValues().apply{put("order_id",orderId);put("part_id",partId);put("quantity",quantity)})}
     fun orderItems(orderId:Long):List<OrderPart>{val out=mutableListOf<OrderPart>();readableDatabase.rawQuery("SELECT id,part_id,quantity FROM order_items WHERE order_id=? ORDER BY id",arrayOf(orderId.toString())).use{while(it.moveToNext())out+=OrderPart(it.getLong(0),it.getLong(1),it.getInt(2))};return out}
-    fun calculate(orderId:Long,reservePercent:Int):List<NeedRow>{val out=mutableListOf<NeedRow>();val sql="SELECT p.id,p.code,p.name,o.name,t.name,t.article,t.manufacturer,t.designation,ot.durability,oi.quantity FROM order_items oi JOIN parts p ON p.id=oi.part_id JOIN operations o ON o.part_id=p.id JOIN operation_tools ot ON ot.operation_id=o.id JOIN tools t ON t.id=ot.tool_id WHERE oi.order_id=? ORDER BY p.code,o.id,t.id";readableDatabase.rawQuery(sql,arrayOf(orderId.toString())).use{while(it.moveToNext()){val d=it.getInt(8);val q=it.getInt(9);val raw=if(d>0)q.toDouble()/d else 0.0;out+=NeedRow(it.getLong(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5),it.getString(6),it.getString(7),d,ceil(raw).toInt(),ceil(raw*(1.0+reservePercent/100.0)).toInt(),raw)}};return out}
+    fun calculate(orderId:Long,reservePercent:Int):List<NeedRow>{val out=mutableListOf<NeedRow>();val sql="SELECT p.id,p.code,p.name,o.name,t.name,t.article,t.manufacturer,t.designation,ot.durability,oi.quantity FROM order_items oi JOIN parts p ON p.id=oi.part_id JOIN operations o ON o.part_id=p.id JOIN operation_tools ot ON ot.operation_id=o.id JOIN tools t ON t.id=ot.tool_id WHERE oi.order_id=? ORDER BY p.code,o.id,t.id";readableDatabase.rawQuery(sql,arrayOf(orderId.toString())).use{while(it.moveToNext()){val d=it.getDouble(8);val q=it.getInt(9);val raw=if(d>0)q.toDouble()/d else 0.0;out+=NeedRow(it.getLong(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5),it.getString(6),it.getString(7),d,ceil(raw).toInt(),ceil(raw*(1.0+reservePercent/100.0)).toInt(),raw)}};return out}
     fun summary(rows:List<NeedRow>,reservePercent:Int=10):List<SummaryRow>{return rows.groupBy{val identity=if(it.article.isNotBlank())it.article.trim().lowercase()else it.tool.trim().lowercase();listOf(it.partId.toString(),identity,it.manufacturer.trim().lowercase(),it.designation.trim().lowercase())}.map{(_,v)->val f=v.first();SummaryRow(f.partId,f.partCode,f.partName,f.tool,f.article,f.manufacturer,ceil(v.sumOf{it.rawNeed}*(1.0+reservePercent/100.0)).toInt())}.sortedWith(compareBy<SummaryRow>{it.partCode}.thenBy{it.article}.thenBy{it.tool})}
     fun updatePart(id:Long,code:String,name:String,material:String) {
         writableDatabase.update("parts",ContentValues().apply{put("code",code.trim());put("name",name.trim());put("material",material.trim())},"id=?",arrayOf(id.toString()))
