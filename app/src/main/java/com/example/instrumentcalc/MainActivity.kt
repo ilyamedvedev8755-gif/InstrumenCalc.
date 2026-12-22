@@ -338,16 +338,46 @@ class MainActivity : Activity() {
         val assigned=db.toolsForOperation(opId)
         if(assigned.isEmpty()) text("Инструменты ещё не назначены.")
         assigned.forEachIndexed { index,t ->
-            text("${index+1}.  ${t.article} — ${t.name}  |  Стойкость: ${formatLife(t.durability)} детали")
-            btn("Изменить стойкость / отвязать: ${t.article}") {
-                val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(formatLife(t.durability)); setTextColor(Color.BLACK); background=fieldBackground() }
-                AlertDialog.Builder(this).setTitle("Стойкость для этой операции").setView(field)
-                    .setNeutralButton("Отвязать") { _,_ -> db.detachToolFromOperation(opId,t.id); operationPage(opId,partId) }
-                    .setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_ ->
-                        val d=parseLife(field.text.toString())
-                        if(d==null) toast("Стойкость должна быть больше нуля") else { db.setOperationToolDurability(opId,t.id,d); operationPage(opId,partId) }
-                    }.show()
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+                background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(12).toFloat(); setStroke(dp(1),0xFFC5DAFA.toInt()) }
+                layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(4),0,dp(4)) }
             }
+            card.addView(TextView(this).apply {
+                text="${index+1}. ${t.article} — ${t.name}\n${t.manufacturer}"
+                textSize=14f; setTextColor(0xFF102E52.toInt()); setPadding(0,0,0,dp(6))
+            })
+            val controls=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+            val lifeField=EditText(this).apply {
+                hint="Стойкость, деталей"; inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(formatLife(t.durability)); textSize=16f; setSingleLine(true); setPadding(dp(10),dp(6),dp(10),dp(6))
+                setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt()); background=fieldBackground()
+            }
+            controls.addView(lifeField,LinearLayout.LayoutParams(0,dp(52),1f).apply { setMargins(0,0,dp(8),0) })
+            controls.addView(Button(this).apply {
+                text="✓"; contentDescription="Сохранить стойкость"; textSize=20f; isAllCaps=false
+                setTextColor(Color.WHITE); background=GradientDrawable().apply { setColor(0xFF1976D2.toInt()); cornerRadius=dp(8).toFloat() }
+                layoutParams=LinearLayout.LayoutParams(dp(54),dp(50)).apply { setMargins(0,0,dp(6),0) }
+                setOnClickListener {
+                    val d=parseLife(lifeField.text.toString())
+                    if(d==null) toast("Стойкость должна быть больше нуля, например 0,33")
+                    else { db.setOperationToolDurability(opId,t.id,d); toast("Стойкость сохранена"); operationPage(opId,partId) }
+                }
+            })
+            controls.addView(Button(this).apply {
+                text="🗑"; contentDescription="Удалить инструмент из операции"; textSize=18f; isAllCaps=false
+                setTextColor(Color.WHITE); background=GradientDrawable().apply { setColor(0xFFC62828.toInt()); cornerRadius=dp(8).toFloat() }
+                layoutParams=LinearLayout.LayoutParams(dp(54),dp(50))
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Убрать инструмент из операции?")
+                        .setMessage("${t.article} — ${t.name}. Карточка инструмента останется в общей базе.")
+                        .setNegativeButton("Отмена",null)
+                        .setPositiveButton("Удалить") { _,_ -> db.detachToolFromOperation(opId,t.id); operationPage(opId,partId) }.show()
+                }
+            })
+            card.addView(controls)
+            root.addView(card)
         }
         btn("Открыть общую базу инструментов") { toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
