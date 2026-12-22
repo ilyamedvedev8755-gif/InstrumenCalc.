@@ -207,6 +207,28 @@ class MainActivity : Activity() {
     }
     private fun aboutPage() {
         scrollPage(); title("О программе")
+        val toolsImage=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            background=GradientDrawable().apply { setColor(0xFF123D66.toInt()); cornerRadius=dp(16).toFloat() }
+            clipToOutline=true
+            layoutParams=LinearLayout.LayoutParams(-1,dp(190)).apply { setMargins(0,dp(4),0,dp(10)) }
+            contentDescription="Металлорежущие инструменты"
+        }
+        root.addView(toolsImage)
+        Thread {
+            try {
+                val url=java.net.URL("https://static.tildacdn.com/tild6636-3031-4533-a534-383333666363/Company.png")
+                val connection=url.openConnection().apply { connectTimeout=7000; readTimeout=7000 }
+                val bitmap=connection.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                if(bitmap!=null) runOnUiThread { toolsImage.setImageBitmap(bitmap) }
+            } catch (_:Exception) { }
+        }.start()
+        val developer=TextView(this).apply {
+            text="Разработчик - Медведев Илья Дмитриевич"
+            textSize=17f; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF123B68.toInt())
+            gravity=android.view.Gravity.CENTER; setPadding(dp(8),dp(8),dp(8),dp(16))
+        }
+        root.addView(developer)
         text("Выдача инструмента — приложение для учёта инструмента и выдачи его под производственные задания.")
         text("Стойкость задаётся в количестве деталей отдельно для каждой связки «деталь → операция → инструмент».")
         text("При расчёте применяется резерв по умолчанию 10%. Одинаковые инструменты суммируются только в пределах одной детали.")
