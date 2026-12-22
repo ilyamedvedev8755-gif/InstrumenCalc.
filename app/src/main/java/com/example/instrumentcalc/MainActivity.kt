@@ -206,10 +206,21 @@ class MainActivity : Activity() {
             val assigned=db.toolsForOperation(op.id)
             text(if(assigned.isEmpty()) "Инструменты ещё не назначены" else "Назначено инструментов: ${assigned.size}")
         }
-        title("Сводка по инструментам детали")
+        title("ОБЩИЙ СПИСОК ИНСТРУМЕНТОВ ДЕТАЛИ")
         val usages=db.toolsForPart(partId)
         if(usages.isEmpty()) text("Пока нет назначенных инструментов.")
-        else usages.forEach { text("• $it") }
+        else usages.forEachIndexed { index,item ->
+            val line=TextView(this).apply {
+                text="${index+1}.  $item"
+                textSize=15f
+                setTextColor(0xFF102E52.toInt())
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+                background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xFFD0DFF2.toInt())}
+                layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(3),0,dp(3))}
+            }
+            root.addView(line)
+        }
+        btn("Экспортировать список инструментов в Excel") { exportPartTools(partId) }
         btn("Назад к деталям") { partsPage() }
     }
     private fun addOperationDialog(partId:Long) {
@@ -306,9 +317,8 @@ class MainActivity : Activity() {
         title("ИНСТРУМЕНТЫ В ОПЕРАЦИИ")
         val assigned=db.toolsForOperation(opId)
         if(assigned.isEmpty()) text("Инструменты ещё не назначены.")
-        assigned.forEach { t ->
-            text("${t.article} — ${t.name}")
-            
+        assigned.forEachIndexed { index,t ->
+            text("${index+1}.  ${t.article} — ${t.name}  |  Стойкость: ${t.durability} деталей")
             btn("Изменить стойкость / отвязать: ${t.article}") {
                 val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(t.durability.toString()) }
                 AlertDialog.Builder(this).setTitle("Стойкость для этой операции").setView(field)
@@ -516,6 +526,41 @@ class MainActivity : Activity() {
         }
         pendingExport = { uri -> uri?.let { writeWorkbook(it, rows, sums) } }
         startActivityForResult(intent,createExcelCode)
+    }
+    private fun exportPartTools(partId:Long) {
+        val part=db.parts().firstOrNull{it.id==partId} ?: return
+        val fileName="Инструменты_${part.code}.xlsx"
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            putExtra(Intent.EXTRA_TITLE,fileName)
+        }
+        pendingExport = { uri -> uri?.let { writePartToolsWorkbook(it,partId) } }
+        startActivityForResult(intent,createExcelCode)
+    }
+    private fun writePartToolsWorkbook(uri:Uri,partId:Long) {
+        try {
+            val part=db.parts().firstOrNull{it.id==partId} ?: return
+            contentResolver.openOutputStream(uri)?.use { out ->
+                val wb=XSSFWorkbook()
+                val sheet=wb.createSheet("Список инструментов")
+                val headers=listOf("№","Код детали","Деталь","Операция","Инструмент","Артикул","Производитель","Обозначение","Стойкость, деталей")
+                headers.forEachIndexed { i,value -> sheet.createRow(0).createCell(i).setCellValue(value) }
+                var number=1
+                db.operations(partId).forEach { op ->
+                    db.toolsForOperation(op.id).forEach { tool ->
+                        val row=sheet.createRow(number)
+                        row.createCell(0).setCellValue(number.toDouble())
+                        listOf(part.code,part.name,op.name,tool.name,tool.article,tool.manufacturer,tool.designation).forEachIndexed { i,value -> row.createCell(i+1).setCellValue(value) }
+                        row.createCell(8).setCellValue(tool.durability.toDouble())
+                        number++
+                    }
+                }
+                for(i in headers.indices) sheet.setColumnWidth(i, if(i==0) 1800 else 5200)
+                wb.write(out); wb.close()
+            }
+            toast("Список инструментов выгружен в Excel")
+        } catch(e:Exception) { toast("Ошибка экспорта: ${e.message}") }
     }
     private fun exportDatabase() {
         val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; putExtra(Intent.EXTRA_TITLE,"База_инструментов.xlsx") }
