@@ -257,26 +257,58 @@ class MainActivity : Activity() {
         title("ОПЕРАЦИЯ: ${op.name}")
         val parentPart=db.parts().firstOrNull{it.id==partId}
         text("Деталь: ${parentPart?.code ?: ""} — ${parentPart?.name ?: ""}")
-        btn("＋ Назначить инструмент из общей базы") { chooseToolForOperation(opId,partId) }
-        btn("＋ Создать карточку инструмента и сразу назначить") {
-            createAndAttachTool(opId,partId)
-        }
+        btn("＋ Создать карточку инструмента") { createAndAttachTool(opId,partId) }
         btn("Изменить название операции") { editOperationPage(opId,partId) }
         btn("Удалить операцию") { AlertDialog.Builder(this).setTitle("Удалить операцию?").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deleteOperation(opId); partPage(partId) }.show() }
-        val toolName=input("Наименование инструмента")
-        val article=input("Артикул инструмента")
-        val maker=input("Производитель (обязательно)")
-        val designation=input("Обозначение инструмента")
-        val life=input("Стойкость, деталей на инструмент",true)
-        val note=input("Примечание (необязательно)")
-        btn("Добавить инструмент") {
-            val d=life.text.toString().toIntOrNull() ?: 0
-            if(toolName.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || d<=0) toast("Укажите наименование, артикул, производителя и стойкость больше нуля")
-            else { db.addTool(opId,toolName.text.toString(),d,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString()); operationPage(opId,partId) }
+
+        title("НАЗНАЧЕНИЕ ИНСТРУМЕНТА")
+        val available=db.allTools()
+        val row=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=android.view.Gravity.CENTER_VERTICAL
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(6),0,dp(6))}
         }
-        title("Инструменты в операции")
-        db.toolsForOperation(opId).forEach { t ->
-            btn("${t.article} — ${t.name} (${t.manufacturer}); стойкость: ${t.durability}") { toolCardPage(t.id) }
+        val left=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            layoutParams=LinearLayout.LayoutParams(0,-2,1.65f).apply{setMargins(0,0,dp(6),0)}
+        }
+        left.addView(TextView(this).apply{text="Инструмент";textSize=13f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF123B68.toInt())})
+        val spinner=Spinner(this)
+        val labels=available.map { "${it.article} — ${it.name}" }.toMutableList()
+        if(labels.isEmpty()) labels.add("Сначала создайте карточку")
+        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
+        left.addView(spinner,LinearLayout.LayoutParams(-1,dp(52)))
+        val right=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+        }
+        right.addView(TextView(this).apply{text="Стойкость, деталей";textSize=13f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF123B68.toInt())})
+        val life=EditText(this).apply {
+            hint="Например, 2"; inputType=android.text.InputType.TYPE_CLASS_NUMBER
+            textSize=16f; setSingleLine(true); setPadding(dp(10),dp(8),dp(10),dp(8))
+            setBackgroundColor(Color.WHITE)
+        }
+        right.addView(life,LinearLayout.LayoutParams(-1,dp(52)))
+        row.addView(left); row.addView(right); root.addView(row)
+        btn("＋ Назначить инструмент операции") {
+            if(available.isEmpty()) toast("Сначала создайте карточку инструмента в общей базе")
+            else {
+                val selected=available[spinner.selectedItemPosition]
+                val durability=life.text.toString().toIntOrNull() ?: 0
+                if(durability<=0) toast("Укажите стойкость больше нуля")
+                else {
+                    db.attachToolToOperation(opId,selected.id,durability)
+                    toast("Инструмент назначен операции")
+                    operationPage(opId,partId)
+                }
+            }
+        }
+        title("ИНСТРУМЕНТЫ В ОПЕРАЦИИ")
+        val assigned=db.toolsForOperation(opId)
+        if(assigned.isEmpty()) text("Инструменты ещё не назначены.")
+        assigned.forEach { t ->
+            text("${t.article} — ${t.name}")
+            
             btn("Изменить стойкость / отвязать: ${t.article}") {
                 val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(t.durability.toString()) }
                 AlertDialog.Builder(this).setTitle("Стойкость для этой операции").setView(field)
@@ -310,21 +342,18 @@ class MainActivity : Activity() {
     }
     private fun createAndAttachTool(opId:Long,partId:Long) {
         scrollPage()
-        title("НОВЫЙ ИНСТРУМЕНТ ДЛЯ ОПЕРАЦИИ")
+        title("НОВАЯ КАРТОЧКА ИНСТРУМЕНТА")
         val name=input("Наименование инструмента")
         val article=input("Артикул")
         val maker=input("Производитель (обязательно)")
         val designation=input("Обозначение")
-        val life=input("Стойкость, деталей на инструмент",true)
         val note=input("Техническая информация (необязательно)")
-        btn("Сохранить карточку и назначить операции") {
-            val durability=life.text.toString().toIntOrNull() ?: 0
-            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || durability<=0) {
-                toast("Заполните наименование, артикул, производителя и стойкость больше нуля")
+        btn("Сохранить карточку") {
+            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank()) {
+                toast("Заполните наименование, артикул и производителя")
             } else {
-                val id=db.saveTool(null,name.text.toString(),durability,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
-                db.attachToolToOperation(opId,id,durability)
-                toast("Инструмент сохранён в общей базе и назначен выбранной операции")
+                db.saveTool(null,name.text.toString(),1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
+                toast("Карточка сохранена. Теперь выберите инструмент и задайте стойкость в операции.")
                 operationPage(opId,partId)
             }
         }
@@ -355,13 +384,11 @@ class MainActivity : Activity() {
         val article=input("Артикул инструмента").apply { setText(old?.article ?: "") }
         val maker=input("Производитель (обязательно)").apply { setText(old?.manufacturer ?: "") }
         val designation=input("Обозначение").apply { setText(old?.designation ?: "") }
-        val life=input("Стойкость, деталей на инструмент",true).apply { if(old!=null)setText(old.durability.toString()) }
         val note=input("Техническая информация / примечание").apply { setText(old?.note ?: "") }
         btn("Сохранить карточку") {
-            val d=life.text.toString().toIntOrNull() ?: 0
-            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank() || d<=0) toast("Заполните наименование, артикул, производителя и стойкость больше нуля")
+            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank()) toast("Заполните наименование, артикул и производителя")
             else {
-                val id=db.saveTool(toolId,name.text.toString(),d,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
+                val id=db.saveTool(toolId,name.text.toString(),old?.durability ?: 1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
                 toast("Карточка сохранена")
                 toolCardPage(id)
             }
@@ -383,7 +410,7 @@ class MainActivity : Activity() {
         if(found.isEmpty()) text("Инструменты с таким артикулом не найдены.")
         found.forEach { t ->
             btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) }
-            text("Стойкость: ${t.durability} деталей; обозначение: ${t.designation}")
+            text("Обозначение: ${t.designation}")
             db.toolUsages(t.id).forEach { u -> text("Применение: ${u.partCode} — ${u.partName}; операция: ${u.operationName}") }
         }
         btn("Новый поиск") { toolSearchPage() }
