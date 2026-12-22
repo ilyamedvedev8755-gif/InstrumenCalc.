@@ -6,11 +6,11 @@ android {
     namespace = "com.example.instrumentcalc"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.example.instrumentcalc.v5"
+        applicationId = "com.example.instrumentcalc.v6"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = 6
+        versionName = "6.0"
     }
   compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,7 +20,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-}   
+}
 dependencies {
     implementation("org.apache.poi:poi-ooxml:5.2.5")
 }
