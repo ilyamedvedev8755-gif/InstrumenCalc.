@@ -28,6 +28,9 @@ class MainActivity : Activity() {
     private val backupCode = 303
     private val restoreCode = 304
     private val importToolsCode = 305
+    private val importPartsCode = 306
+    private val importOperationsCode = 307
+    private var importOperationsPartId = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -206,6 +209,7 @@ class MainActivity : Activity() {
             if(code.text.isBlank() || name.text.isBlank()) toast("Укажите обозначение и наименование")
             else { db.addPart(code.text.toString(),name.text.toString(),material.text.toString()); toast("Деталь сохранена"); partsPage() }
         }
+        btn("Импорт деталей из Excel") { importParts() }
         title("Существующие детали")
         db.parts().forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
         btn("Назад") { home() }
@@ -237,6 +241,7 @@ class MainActivity : Activity() {
         text("${p.code} — ${p.name}")
         if(p.material.isNotBlank()) text("Материал: ${p.material}")
         btn("＋ Добавить операцию к этой детали") { addOperationDialog(partId) }
+        btn("Импорт операций из Excel для этой детали") { importOperations(partId) }
         btn("Открыть технологическую структуру детали") { structurePage(partId) }
         btn("Изменить деталь") { editPartPage(p.id) }
         btn("Удалить деталь") { AlertDialog.Builder(this).setTitle("Удалить деталь?").setMessage("Будут удалены её операции и привязки инструментов.").setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deletePart(partId); partsPage() }.show() }
@@ -288,6 +293,7 @@ class MainActivity : Activity() {
         selectedPartId=part.id
         title("Операции детали: ${part.code}")
         btn("＋ Создать операцию для выбранной детали") { addOperationDialog(part.id) }
+        btn("Импорт операций из Excel") { importOperations(part.id) }
         val ops=db.operations(part.id)
         if(ops.isEmpty()) text("Для этой детали пока нет операций.")
         ops.forEach { op ->
@@ -750,6 +756,13 @@ class MainActivity : Activity() {
                 val ps=wb.createSheet("Детали")
                 listOf("ID","Код","Наименование","Материал").forEachIndexed{i,s->ps.createRow(0).createCell(i).setCellValue(s)}
                 db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name); r.createCell(3).setCellValue(p.material) }
+                val operations=wb.createSheet("Операции")
+                listOf("Код детали","Деталь","Операция").forEachIndexed{i,s->operations.createRow(0).createCell(i).setCellValue(s)}
+                var operationRow=1
+                db.parts().forEach { p -> db.operations(p.id).forEach { op ->
+                    val r=operations.createRow(operationRow++)
+                    r.createCell(0).setCellValue(p.code); r.createCell(1).setCellValue(p.name); r.createCell(2).setCellValue(op.name)
+                } }
                 val catalog=wb.createSheet("Каталог инструментов")
                 listOf("Наименование","Артикул","Производитель","Бухгалтерский артикул","Стойкость по умолчанию","Примечание").forEachIndexed{i,s->catalog.createRow(0).createCell(i).setCellValue(s)}
                 db.allTools().forEachIndexed { idx,t -> val r=catalog.createRow(idx+1); listOf(t.name,t.article,t.manufacturer,t.designation).forEachIndexed{i,v->r.createCell(i).setCellValue(v)}; r.createCell(4).setCellValue(t.durability.toDouble()); r.createCell(5).setCellValue(t.note) }
@@ -798,6 +811,83 @@ class MainActivity : Activity() {
             }
             wb.close(); toast("Импорт завершён: добавлено/обновлено $count; пропущено $skipped"); toolLibraryPage()
         } catch(e:Exception) { toast("Ошибка импорта Excel: ${e.message}") }
+    }
+    private fun importParts() {
+        AlertDialog.Builder(this).setTitle("Импорт деталей из Excel")
+            .setMessage("Выберите .xlsx с листом «Детали». Колонки: Код (или Обозначение), Наименование, Материал. Совпадающие коды будут обновлены, новые детали добавлены. Остальные данные не удаляются.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать Excel") { _,_ ->
+                val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+                startActivityForResult(i,importPartsCode)
+            }.show()
+    }
+    private fun importOperations(partId:Long) {
+        importOperationsPartId=partId
+        val part=db.parts().firstOrNull{it.id==partId} ?: return
+        AlertDialog.Builder(this).setTitle("Импорт операций")
+            .setMessage("Операции будут добавлены к детали «${part.code} — ${part.name}». Файл .xlsx: лист «Операции», колонки Код детали, Деталь, Операция. Для файла только с названиями операций достаточно колонки Операция. Повторяющиеся операции пропускаются.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Выбрать Excel") { _,_ ->
+                val i=Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+                startActivityForResult(i,importOperationsCode)
+            }.show()
+    }
+    private fun importPartsWorkbook(uri:Uri) {
+        try {
+            val wb=contentResolver.openInputStream(uri)?.use { XSSFWorkbook(it) } ?: throw IllegalStateException("Не удалось открыть файл")
+            val sheet=wb.getSheet("Детали") ?: wb.getSheetAt(0)
+            if(sheet.lastRowNum<1) throw IllegalArgumentException("На листе нет строк с деталями")
+            val fmt=org.apache.poi.ss.usermodel.DataFormatter()
+            fun v(row:org.apache.poi.ss.usermodel.Row?,i:Int)=fmt.formatCellValue(row?.getCell(i)).trim()
+            fun norm(s:String)=s.lowercase().replace("ё","е").replace(Regex("[^a-zа-я0-9]"),"")
+            val header=sheet.getRow(0)
+            val map=(0..((header?.lastCellNum?.toInt() ?: 3)-1).coerceAtLeast(0)).associateBy{norm(v(header,it))}
+            fun col(fallback:Int,vararg names:String)=names.firstNotNullOfOrNull{map[it]} ?: fallback
+            val codeCol=col(0,"код","обозначение","коддетали","артикул","partcode","code")
+            val nameCol=col(1,"наименование","названиедетали","деталь","partname","name")
+            val materialCol=col(2,"материал","material")
+            var added=0; var updated=0; var skipped=0
+            for(i in 1..sheet.lastRowNum) {
+                val row=sheet.getRow(i) ?: continue
+                val code=v(row,codeCol); val name=v(row,nameCol); val material=v(row,materialCol)
+                if(code.isBlank() || name.isBlank()) { skipped++; continue }
+                val existing=db.parts().firstOrNull{it.code.equals(code,true)}
+                if(existing==null) { db.addPart(code,name,material); added++ }
+                else { db.updatePart(existing.id,code,name,material); updated++ }
+            }
+            wb.close()
+            toast("Импорт деталей завершён: добавлено $added, обновлено $updated, пропущено $skipped")
+            partsPage()
+        } catch(e:Exception) { toast("Ошибка импорта деталей: ${e.message}") }
+    }
+    private fun importOperationsWorkbook(uri:Uri,partId:Long) {
+        try {
+            val part=db.parts().firstOrNull{it.id==partId} ?: throw IllegalStateException("Деталь не найдена")
+            val wb=contentResolver.openInputStream(uri)?.use { XSSFWorkbook(it) } ?: throw IllegalStateException("Не удалось открыть файл")
+            val sheet=wb.getSheet("Операции") ?: wb.getSheet("Инструменты")
+                ?: throw IllegalArgumentException("Нет листа «Операции»")
+            if(sheet.lastRowNum<1) throw IllegalArgumentException("На листе нет операций")
+            val fmt=org.apache.poi.ss.usermodel.DataFormatter()
+            fun v(row:org.apache.poi.ss.usermodel.Row?,i:Int)=fmt.formatCellValue(row?.getCell(i)).trim()
+            fun norm(s:String)=s.lowercase().replace("ё","е").replace(Regex("[^a-zа-я0-9]"),"")
+            val header=sheet.getRow(0)
+            val map=(0..((header?.lastCellNum?.toInt() ?: 3)-1).coerceAtLeast(0)).associateBy{norm(v(header,it))}
+            val fallbackOperation=if(sheet.sheetName=="Инструменты") 2 else 0
+            fun col(fallback:Int,vararg names:String)=names.firstNotNullOfOrNull{map[it]} ?: fallback
+            val codeCol=col(0,"коддетали","код","обозначение","partcode","code")
+            val operationCol=col(fallbackOperation,"операция","названиеоперации","наименованиеоперации","operation","operationname")
+            var added=0; var skipped=0; var otherPart=0
+            val known=db.operations(partId).map{it.name.trim().lowercase()}.toMutableSet()
+            for(i in 1..sheet.lastRowNum) {
+                val row=sheet.getRow(i) ?: continue
+                val code=v(row,codeCol)
+                if(code.isNotBlank() && !code.equals(part.code,true)) { otherPart++; continue }
+                val name=v(row,operationCol)
+                if(name.isBlank()) { skipped++; continue }
+                if(known.add(name.trim().lowercase())) { db.addOperation(partId,name); added++ } else skipped++
+            }
+            wb.close()
+            toast("Импорт операций завершён: добавлено $added, повторов/пустых строк $skipped, других деталей $otherPart")
+            partPage(partId)
+        } catch(e:Exception) { toast("Ошибка импорта операций: ${e.message}") }
     }
     private fun importDatabase() {
         AlertDialog.Builder(this).setTitle("Импорт базы из Excel")
@@ -904,6 +994,8 @@ class MainActivity : Activity() {
             createExcelCode -> pendingExport?.invoke(uri)
             importExcelCode -> importWorkbook(uri)
             importToolsCode -> importToolCatalogWorkbook(uri)
+            importPartsCode -> importPartsWorkbook(uri)
+            importOperationsCode -> importOperationsWorkbook(uri,importOperationsPartId)
             backupCode -> try {
                 db.close()
                 contentResolver.openOutputStream(uri)?.use { out -> getDatabasePath("instrument_calc.db").inputStream().use { it.copyTo(out) } }
