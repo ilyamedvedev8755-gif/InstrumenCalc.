@@ -36,10 +36,14 @@ class MainActivity : Activity() {
     }
     private fun title(s: String) { root.addView(TextView(this).apply { text=s; textSize=21f; setTextColor(0xFF123B68.toInt()); setPadding(4,18,4,10); setTypeface(null,1) }) }
     private fun input(h: String, number: Boolean=false): EditText = EditText(this).apply {
-        hint=h; textSize=16f; setSingleLine(true); setPadding(14,8,14,8)
+        hint=h; textSize=16f; setSingleLine(true); setPadding(dp(12),dp(10),dp(12),dp(10))
+        setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt())
         if(number) inputType=android.text.InputType.TYPE_CLASS_NUMBER
-        setBackgroundColor(-1); root.addView(this)
+        background=fieldBackground(); root.addView(this)
     }
+    private fun fieldBackground() = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(8).toFloat(); setStroke(dp(2),Color.BLACK) }
+    private fun formatLife(value:Double):String = if(value % 1.0 == 0.0) value.toLong().toString() else value.toString().replace(".",",")
+    private fun parseLife(value:String):Double? = value.trim().replace(",",".").toDoubleOrNull()?.takeIf { it > 0.0 }
     private fun btn(s: String, f: () -> Unit) {
         root.addView(Button(this).apply {
             text=s; textSize=15f; isAllCaps=false; setTextColor(Color.WHITE)
@@ -224,7 +228,7 @@ class MainActivity : Activity() {
         btn("Назад к деталям") { partsPage() }
     }
     private fun addOperationDialog(partId:Long) {
-        val field=EditText(this).apply { hint="Например: 010 — Токарная"; setSingleLine(true) }
+        val field=EditText(this).apply { hint="Например: 010 — Токарная"; setSingleLine(true); setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt()); background=fieldBackground() }
         AlertDialog.Builder(this).setTitle("Новая операция для детали").setMessage("Операция будет создана внутри выбранной детали.")
             .setView(field).setNegativeButton("Отмена",null).setPositiveButton("Создать") { _,_ ->
                 val name=field.text.toString().trim()
@@ -276,37 +280,53 @@ class MainActivity : Activity() {
         val available=db.allTools()
         val row=LinearLayout(this).apply {
             orientation=LinearLayout.HORIZONTAL
-            gravity=android.view.Gravity.CENTER_VERTICAL
+            gravity=android.view.Gravity.TOP
             layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(6),0,dp(6))}
         }
         val left=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            layoutParams=LinearLayout.LayoutParams(0,-2,1.65f).apply{setMargins(0,0,dp(6),0)}
+            layoutParams=LinearLayout.LayoutParams(0,-2,1.35f).apply{setMargins(0,0,dp(8),0)}
         }
         left.addView(TextView(this).apply{text="Инструмент";textSize=13f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF123B68.toInt())})
-        val spinner=Spinner(this)
-        val labels=available.map { "${it.article} — ${it.name}" }.toMutableList()
-        if(labels.isEmpty()) labels.add("Сначала создайте карточку")
-        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,labels)
-        left.addView(spinner,LinearLayout.LayoutParams(-1,dp(52)))
+        val search=AutoCompleteTextView(this).apply {
+            hint="Поиск по артикулу или названию"
+            threshold=1
+            textSize=14f
+            setSingleLine(true)
+            setPadding(dp(10),dp(10),dp(8),dp(10))
+            setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt())
+            background=fieldBackground()
+        }
+        val labels=available.map { "${it.article} — ${it.name} (${it.manufacturer})" }
+        search.setAdapter(ArrayAdapter(this,android.R.layout.simple_dropdown_item_1line,labels))
+        var selectedTool:Tool?=null
+        search.setOnItemClickListener { _,_,position,_ -> selectedTool=available.firstOrNull { it.article+" — "+it.name+" ("+it.manufacturer+")" == search.text.toString() } }
+        search.addTextChangedListener(object: android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { selectedTool=null }
+            override fun afterTextChanged(s:android.text.Editable?) {}
+        })
+        left.addView(search,LinearLayout.LayoutParams(-1,dp(54)))
         val right=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             layoutParams=LinearLayout.LayoutParams(0,-2,1f)
         }
         right.addView(TextView(this).apply{text="Стойкость, деталей";textSize=13f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF123B68.toInt())})
         val life=EditText(this).apply {
-            hint="Например, 2"; inputType=android.text.InputType.TYPE_CLASS_NUMBER
-            textSize=16f; setSingleLine(true); setPadding(dp(10),dp(8),dp(10),dp(8))
-            setBackgroundColor(Color.WHITE)
+            hint="Например, 0,33"
+            inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            textSize=16f; setSingleLine(true); setPadding(dp(10),dp(10),dp(10),dp(10))
+            setTextColor(Color.BLACK); setHintTextColor(0xFF666666.toInt()); background=fieldBackground()
         }
-        right.addView(life,LinearLayout.LayoutParams(-1,dp(52)))
+        right.addView(life,LinearLayout.LayoutParams(-1,dp(54)))
         row.addView(left); row.addView(right); root.addView(row)
         btn("＋ Назначить инструмент операции") {
             if(available.isEmpty()) toast("Сначала создайте карточку инструмента в общей базе")
             else {
-                val selected=available[spinner.selectedItemPosition]
-                val durability=life.text.toString().toIntOrNull() ?: 0
-                if(durability<=0) toast("Укажите стойкость больше нуля")
+                val selected=selectedTool
+                val durability=parseLife(life.text.toString())
+                if(selected==null) toast("Выберите инструмент из результатов поиска")
+                else if(durability==null) toast("Укажите стойкость больше нуля, например 0,33")
                 else {
                     db.attachToolToOperation(opId,selected.id,durability)
                     toast("Инструмент назначен операции")
@@ -318,14 +338,14 @@ class MainActivity : Activity() {
         val assigned=db.toolsForOperation(opId)
         if(assigned.isEmpty()) text("Инструменты ещё не назначены.")
         assigned.forEachIndexed { index,t ->
-            text("${index+1}.  ${t.article} — ${t.name}  |  Стойкость: ${t.durability} деталей")
+            text("${index+1}.  ${t.article} — ${t.name}  |  Стойкость: ${formatLife(t.durability)} детали")
             btn("Изменить стойкость / отвязать: ${t.article}") {
-                val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(t.durability.toString()) }
+                val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(formatLife(t.durability)); setTextColor(Color.BLACK); background=fieldBackground() }
                 AlertDialog.Builder(this).setTitle("Стойкость для этой операции").setView(field)
                     .setNeutralButton("Отвязать") { _,_ -> db.detachToolFromOperation(opId,t.id); operationPage(opId,partId) }
                     .setNegativeButton("Отмена",null).setPositiveButton("Сохранить") { _,_ ->
-                        val d=field.text.toString().toIntOrNull() ?: 0
-                        if(d<=0) toast("Стойкость должна быть больше нуля") else { db.setOperationToolDurability(opId,t.id,d); operationPage(opId,partId) }
+                        val d=parseLife(field.text.toString())
+                        if(d==null) toast("Стойкость должна быть больше нуля") else { db.setOperationToolDurability(opId,t.id,d); operationPage(opId,partId) }
                     }.show()
             }
         }
@@ -375,11 +395,11 @@ class MainActivity : Activity() {
         val labels=items.map { "${it.article} — ${it.name} (${it.manufacturer})" }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Выберите инструмент из общей базы").setItems(labels) { _,which ->
             val selected=items[which]
-            val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(selected.durability.toString()); hint="Стойкость, деталей на инструмент" }
+            val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(formatLife(selected.durability)); hint="Стойкость, деталей на инструмент"; setTextColor(Color.BLACK); background=fieldBackground() }
             AlertDialog.Builder(this).setTitle("Назначить стойкость").setMessage("${selected.article} — ${selected.name}")
                 .setView(field).setPositiveButton("Привязать") { _,_ ->
-                    val life=field.text.toString().toIntOrNull() ?: 0
-                    if(life<=0) toast("Стойкость должна быть больше нуля") else {
+                    val life=parseLife(field.text.toString())
+                    if(life==null) toast("Стойкость должна быть больше нуля") else {
                         db.attachToolToOperation(opId,selected.id,life)
                         toast("Инструмент привязан; стойкость назначена для этой операции")
                         operationPage(opId,partId)
@@ -398,7 +418,7 @@ class MainActivity : Activity() {
         btn("Сохранить карточку") {
             if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank()) toast("Заполните наименование, артикул и производителя")
             else {
-                val id=db.saveTool(toolId,name.text.toString(),old?.durability ?: 1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
+                val id=db.saveTool(toolId,name.text.toString(),1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
                 toast("Карточка сохранена")
                 toolCardPage(id)
             }
@@ -433,7 +453,7 @@ class MainActivity : Activity() {
         text("Артикул: ${t.article}")
         text("Производитель: ${t.manufacturer}")
         text("Обозначение: ${t.designation}")
-        text("Стойкость: ${t.durability} деталей")
+        
         if(t.note.isNotBlank()) text("Примечание: ${t.note}")
         btn("Редактировать карточку") { editToolPage(toolId) }
         btn("Удалить карточку инструмента") {
@@ -488,7 +508,7 @@ class MainActivity : Activity() {
             if(p!=null) {
                 text("${p.code} — ${p.name}: ${item.quantity} шт.")
                 btn("Изменить количество: ${p.code}") {
-                    val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(item.quantity.toString()) }
+                    val field=EditText(this).apply { inputType=android.text.InputType.TYPE_CLASS_NUMBER; setText(item.quantity.toString()); setTextColor(Color.BLACK); background=fieldBackground() }
                     AlertDialog.Builder(this).setTitle("Количество деталей").setView(field)
                         .setNegativeButton("Отмена",null).setNeutralButton("Удалить") { _,_ -> db.deleteOrderPart(item.id); addPartsToOrder() }
                         .setPositiveButton("Сохранить") { _,_ -> val q=field.text.toString().toIntOrNull() ?: 0; if(q<=0) toast("Количество должно быть больше нуля") else { db.updateOrderPart(item.id,q); addPartsToOrder() } }.show()
