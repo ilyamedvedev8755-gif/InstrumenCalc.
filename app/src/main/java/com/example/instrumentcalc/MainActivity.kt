@@ -470,7 +470,7 @@ class MainActivity : Activity() {
         if(found.isEmpty()) text("Инструменты с таким артикулом не найдены.")
         found.forEach { t ->
             btn("${t.article} — ${t.name} (${t.manufacturer})") { toolCardPage(t.id) }
-            text("Обозначение: ${t.designation}")
+            text("Бухгалтерский артикул: ${t.designation}")
             db.toolUsages(t.id).forEach { u -> text("Применение: ${u.partCode} — ${u.partName}; операция: ${u.operationName}") }
         }
         btn("Новый поиск") { toolSearchPage() }
@@ -710,10 +710,10 @@ class MainActivity : Activity() {
                 listOf("ID","Код","Наименование","Материал").forEachIndexed{i,s->ps.createRow(0).createCell(i).setCellValue(s)}
                 db.parts().forEachIndexed { idx,p -> val r=ps.createRow(idx+1); r.createCell(0).setCellValue(p.id.toDouble()); r.createCell(1).setCellValue(p.code); r.createCell(2).setCellValue(p.name); r.createCell(3).setCellValue(p.material) }
                 val catalog=wb.createSheet("Каталог инструментов")
-                listOf("Наименование","Артикул","Производитель","Обозначение","Стойкость по умолчанию","Примечание").forEachIndexed{i,s->catalog.createRow(0).createCell(i).setCellValue(s)}
+                listOf("Наименование","Артикул","Производитель","Бухгалтерский артикул","Стойкость по умолчанию","Примечание").forEachIndexed{i,s->catalog.createRow(0).createCell(i).setCellValue(s)}
                 db.allTools().forEachIndexed { idx,t -> val r=catalog.createRow(idx+1); listOf(t.name,t.article,t.manufacturer,t.designation).forEachIndexed{i,v->r.createCell(i).setCellValue(v)}; r.createCell(4).setCellValue(t.durability.toDouble()); r.createCell(5).setCellValue(t.note) }
                 val os=wb.createSheet("Инструменты")
-                listOf("Код детали","Деталь","Операция","Наименование инструмента","Артикул","Производитель","Обозначение","Стойкость, деталей","Примечание").forEachIndexed{i,s->os.createRow(0).createCell(i).setCellValue(s)}
+                listOf("Код детали","Деталь","Операция","Наименование инструмента","Артикул","Производитель","Бухгалтерский артикул","Стойкость, деталей","Примечание").forEachIndexed{i,s->os.createRow(0).createCell(i).setCellValue(s)}
                 var rowNum=1
                 db.parts().forEach { p -> db.operations(p.id).forEach { op ->
                     db.toolsForOperation(op.id).forEach { t ->
