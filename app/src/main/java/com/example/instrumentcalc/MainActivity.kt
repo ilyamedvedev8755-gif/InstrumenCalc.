@@ -643,7 +643,7 @@ class MainActivity : Activity() {
                 val cell=row?.getCell(index) ?: return ""
                 return org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(cell).trim()
             }
-            fun number(s:String)=s.replace(',','.').toDoubleOrNull()?.toInt()?.takeIf{it>0} ?: 1
+            fun number(s:String)=s.replace(',','.').toDoubleOrNull()?.takeIf{it>0.0} ?: 1.0
             data class ImportTool(val name:String,val article:String,val maker:String,val designation:String,val durability:Double,val note:String) {
                 fun key()=listOf(article.trim().lowercase(),maker.trim().lowercase(),designation.trim().lowercase(),name.trim().lowercase()).joinToString("|")
             }
