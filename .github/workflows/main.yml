@@ -29,10 +29,10 @@ jobs:
         run: gradle assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Выдача-инструмента-v4.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Выдача-инструмента-v5.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Выдача-инструмента-v4-APK
-          path: app/build/outputs/apk/debug/Выдача-инструмента-v4.apk
+          name: Выдача-инструмента-v5-APK
+          path: app/build/outputs/apk/debug/Выдача-инструмента-v5.apk
