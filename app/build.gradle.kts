@@ -6,11 +6,11 @@ android {
     namespace = "com.example.instrumentcalc"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.example.instrumentcalc.v6"
+        applicationId = "com.example.instrumentcalc.v7"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "6.0"
+        versionCode = 7
+        versionName = "7.0"
     }
   compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
