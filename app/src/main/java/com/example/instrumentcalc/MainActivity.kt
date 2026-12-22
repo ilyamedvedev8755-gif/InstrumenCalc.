@@ -549,7 +549,7 @@ class MainActivity : Activity() {
                     else {
                         var total=0
                         tools.forEach { tool ->
-                            val need=ceil(q.toDouble()/tool.durability*1.10).toInt()
+                            val need=ceil(q.toDouble()*tool.durability*1.10).toInt()
                             total+=need
                             val label=listOf(tool.article,tool.name,tool.manufacturer.takeIf{it.isNotBlank()}?.let{"производитель: $it"}).filterNotNull().joinToString(" · ")
                             result.addView(TextView(this).apply {
