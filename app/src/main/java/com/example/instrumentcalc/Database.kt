@@ -73,7 +73,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context, "instrument_calc.db", 
         }
         return writableDatabase.insertOrThrow("tools",null,values)
     }
-    fun attachToolToOperation(operationId:Long,toolId:Long,durability:Double?=null) { val life=durability ?: (toolById(toolId)?.durability ?: 1); writableDatabase.insertWithOnConflict("operation_tools",null,ContentValues().apply{put("operation_id",operationId);put("tool_id",toolId);put("durability",life)},SQLiteDatabase.CONFLICT_REPLACE) }
+    fun attachToolToOperation(operationId:Long,toolId:Long,durability:Double?=null) { val life=durability ?: (toolById(toolId)?.durability ?: 1.0); writableDatabase.insertWithOnConflict("operation_tools",null,ContentValues().apply{put("operation_id",operationId);put("tool_id",toolId);put("durability",life)},SQLiteDatabase.CONFLICT_REPLACE) }
     fun setOperationToolDurability(operationId:Long,toolId:Long,durability:Double) { writableDatabase.update("operation_tools",ContentValues().apply{put("durability",durability)},"operation_id=? AND tool_id=?",arrayOf(operationId.toString(),toolId.toString())) }
     fun addTool(operationId:Long,name:String,durability:Int,manufacturer:String,article:String,designation:String,note:String):Long { val id=saveTool(null,name,durability,manufacturer,article,designation,note);attachToolToOperation(operationId,id);return id }
     fun allTools():List<Tool> { val out=mutableListOf<Tool>();readableDatabase.rawQuery("SELECT $toolColumns FROM tools ORDER BY article,manufacturer,name",null).use{while(it.moveToNext())out+=toolFromCursor(it)};return out }
