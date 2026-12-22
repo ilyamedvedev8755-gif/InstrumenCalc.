@@ -14,6 +14,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.math.ceil
 
 class MainActivity : Activity() {
     private lateinit var db: AppDb
@@ -126,6 +127,7 @@ class MainActivity : Activity() {
         root.addView(hero)
         dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
+        btn("Расчёт выдачи инструмента") { issueCalculationPage() }
         title("Статистика базы")
         val partCount=db.parts().size; val toolCount=db.allTools().size
         val operationCount=db.parts().sumOf { db.operations(it.id).size }
@@ -208,21 +210,19 @@ class MainActivity : Activity() {
         ops.forEach { op ->
             btn("⚙  ${op.name}  ·  Назначить инструменты") { operationPage(op.id,partId) }
             val assigned=db.toolsForOperation(op.id)
-            text(if(assigned.isEmpty()) "Инструменты ещё не назначены" else "Назначено инструментов: ${assigned.size}")
-        }
-        title("ОБЩИЙ СПИСОК ИНСТРУМЕНТОВ ДЕТАЛИ")
-        val usages=db.toolsForPart(partId)
-        if(usages.isEmpty()) text("Пока нет назначенных инструментов.")
-        else usages.forEachIndexed { index,item ->
-            val line=TextView(this).apply {
-                text="${index+1}.  $item"
-                textSize=15f
-                setTextColor(0xFF102E52.toInt())
-                setPadding(dp(12),dp(10),dp(12),dp(10))
-                background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xFFD0DFF2.toInt())}
-                layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(3),0,dp(3))}
+            if(assigned.isEmpty()) text("Инструменты ещё не назначены")
+            else {
+                text("ИНСТРУМЕНТЫ ОПЕРАЦИИ: ${assigned.size}")
+                assigned.forEachIndexed { index, tool ->
+                    val details=listOf(tool.article,tool.name,tool.manufacturer.takeIf{it.isNotBlank()}?.let{"производитель: $it"},tool.designation.takeIf{it.isNotBlank()}?.let{"бух. артикул: $it"}).filterNotNull().joinToString(" · ")
+                    root.addView(TextView(this).apply {
+                        text="${index+1}. $details\nСтойкость: ${formatLife(tool.durability)} детали"
+                        textSize=14f; setTextColor(0xFF102E52.toInt()); setPadding(dp(12),dp(10),dp(12),dp(10))
+                        background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xFFD0DFF2.toInt())}
+                        layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(3),0,dp(3))}
+                    })
+                }
             }
-            root.addView(line)
         }
         btn("Экспортировать список инструментов в Excel") { exportPartTools(partId) }
         btn("Назад к деталям") { partsPage() }
@@ -405,12 +405,12 @@ class MainActivity : Activity() {
         title("НОВАЯ КАРТОЧКА ИНСТРУМЕНТА")
         val name=input("Наименование инструмента")
         val article=input("Артикул")
-        val maker=input("Производитель (обязательно)")
-        val designation=input("Обозначение")
+        val maker=input("Производитель (необязательно)")
+        val designation=input("Бухгалтерский артикул")
         val note=input("Техническая информация (необязательно)")
         btn("Сохранить карточку") {
-            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank()) {
-                toast("Заполните наименование, артикул и производителя")
+            if(name.text.isBlank() || article.text.isBlank()) {
+                toast("Заполните наименование и артикул")
             } else {
                 db.saveTool(null,name.text.toString(),1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
                 toast("Карточка сохранена. Теперь выберите инструмент и задайте стойкость в операции.")
@@ -442,11 +442,11 @@ class MainActivity : Activity() {
         scrollPage(); title(if(old==null) "Новая карточка инструмента" else "Изменить карточку инструмента")
         val name=input("Наименование инструмента").apply { setText(old?.name ?: "") }
         val article=input("Артикул инструмента").apply { setText(old?.article ?: "") }
-        val maker=input("Производитель (обязательно)").apply { setText(old?.manufacturer ?: "") }
-        val designation=input("Обозначение").apply { setText(old?.designation ?: "") }
+        val maker=input("Производитель (необязательно)").apply { setText(old?.manufacturer ?: "") }
+        val designation=input("Бухгалтерский артикул").apply { setText(old?.designation ?: "") }
         val note=input("Техническая информация / примечание").apply { setText(old?.note ?: "") }
         btn("Сохранить карточку") {
-            if(name.text.isBlank() || article.text.isBlank() || maker.text.isBlank()) toast("Заполните наименование, артикул и производителя")
+            if(name.text.isBlank() || article.text.isBlank()) toast("Заполните наименование и артикул")
             else {
                 val id=db.saveTool(toolId,name.text.toString(),1,maker.text.toString(),article.text.toString(),designation.text.toString(),note.text.toString())
                 toast("Карточка сохранена")
@@ -500,6 +500,74 @@ class MainActivity : Activity() {
         btn("К результатам поиска") { showToolSearchResults(t.article) }
         btn("Общая база инструментов") { toolLibraryPage() }
         btn("Главное меню") { home() }
+    }
+    private fun issueCalculationPage() {
+        scrollPage()
+        title("РАСЧЁТ ВЫДАЧИ ИНСТРУМЕНТА")
+        text("Выберите деталь и операцию, укажите количество деталей к изготовлению. Расчёт учитывает стойкость каждого инструмента и резерв 10%.")
+        val parts=db.parts()
+        if(parts.isEmpty()) {
+            text("Сначала добавьте детали и назначьте им операции и инструменты.")
+            btn("Открыть базу деталей") { partsPage() }
+            return
+        }
+        val partPicker=Spinner(this)
+        partPicker.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,parts.map{"${it.code} — ${it.name}"})
+        root.addView(partPicker,LinearLayout.LayoutParams(-1,dp(52)))
+        title("ОПЕРАЦИЯ")
+        val operationPicker=Spinner(this)
+        root.addView(operationPicker,LinearLayout.LayoutParams(-1,dp(52)))
+        fun loadOperations(partIndex:Int) {
+            val ops=db.operations(parts[partIndex].id)
+            operationPicker.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,if(ops.isEmpty()) listOf("Для детали нет операций") else ops.map{it.name})
+            operationPicker.tag=ops
+        }
+        loadOperations(0)
+        partPicker.onItemSelectedListener=object: android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { loadOperations(position) }
+        }
+        val quantity=input("Количество деталей к изготовлению",true)
+        val result=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        root.addView(result)
+        btn("Рассчитать потребность") {
+            val q=quantity.text.toString().toIntOrNull() ?: 0
+            val ops=operationPicker.tag as? List<Operation> ?: emptyList()
+            if(q<=0) toast("Введите количество деталей больше нуля")
+            else if(ops.isEmpty()) toast("У выбранной детали нет операций")
+            else {
+                val op=ops.getOrNull(operationPicker.selectedItemPosition)
+                if(op==null) toast("Выберите операцию")
+                else {
+                    val tools=db.toolsForOperation(op.id)
+                    result.removeAllViews()
+                    result.addView(TextView(this).apply {
+                        text="Деталь: ${parts[partPicker.selectedItemPosition].code} — ${parts[partPicker.selectedItemPosition].name}\nОперация: ${op.name}\nК изготовлению: $q шт.\nРезерв: 10%"
+                        textSize=16f;setTextColor(0xFF123B68.toInt());setPadding(8,12,8,12)
+                    })
+                    if(tools.isEmpty()) result.addView(TextView(this).apply{text="Для этой операции инструменты не назначены.";textSize=15f;setTextColor(Color.RED)})
+                    else {
+                        var total=0
+                        tools.forEach { tool ->
+                            val need=ceil(q.toDouble()/tool.durability*1.10).toInt()
+                            total+=need
+                            val label=listOf(tool.article,tool.name,tool.manufacturer.takeIf{it.isNotBlank()}?.let{"производитель: $it"}).filterNotNull().joinToString(" · ")
+                            result.addView(TextView(this).apply {
+                                text="$label\nСтойкость: ${formatLife(tool.durability)} детали\nНеобходимо: $need шт. (с резервом 10%)"
+                                textSize=15f;setTextColor(0xFF102E52.toInt());setPadding(dp(12),dp(12),dp(12),dp(12))
+                                background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),0xFFD0DFF2.toInt())}
+                                layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(4),0,dp(4))}
+                            })
+                        }
+                        result.addView(TextView(this).apply {
+                            text="ИТОГО ПО ОПЕРАЦИИ: $total шт. инструмента"
+                            textSize=18f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF073B78.toInt());setPadding(8,dp(16),8,dp(16))
+                        })
+                    }
+                }
+            }
+        }
+        btn("Назад в главное меню") { home() }
     }
     private fun orderPage() {
         scrollPage(); title("Производственные заказы")
@@ -594,7 +662,7 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 val wb=XSSFWorkbook()
                 val sheet=wb.createSheet("Список инструментов")
-                val headers=listOf("№","Код детали","Деталь","Операция","Инструмент","Артикул","Производитель","Обозначение","Стойкость, деталей")
+                val headers=listOf("№","Код детали","Деталь","Операция","Инструмент","Артикул","Производитель","Бухгалтерский артикул","Стойкость, деталей")
                 headers.forEachIndexed { i,value -> sheet.createRow(0).createCell(i).setCellValue(value) }
                 var number=1
                 db.operations(partId).forEach { op ->
