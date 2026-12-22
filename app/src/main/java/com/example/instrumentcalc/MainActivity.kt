@@ -872,13 +872,13 @@ class MainActivity : Activity() {
             val map=(0..((header?.lastCellNum?.toInt() ?: 3)-1).coerceAtLeast(0)).associateBy{norm(v(header,it))}
             val fallbackOperation=if(sheet.sheetName=="Инструменты") 2 else 0
             fun col(fallback:Int,vararg names:String)=names.firstNotNullOfOrNull{map[it]} ?: fallback
-            val codeCol=col(0,"коддетали","код","обозначение","partcode","code")
+            val codeCol=listOf("коддетали","код","обозначение","partcode","code").firstNotNullOfOrNull{map[it]} ?: -1
             val operationCol=col(fallbackOperation,"операция","названиеоперации","наименованиеоперации","operation","operationname")
             var added=0; var skipped=0; var otherPart=0
             val known=db.operations(partId).map{it.name.trim().lowercase()}.toMutableSet()
             for(i in 1..sheet.lastRowNum) {
                 val row=sheet.getRow(i) ?: continue
-                val code=v(row,codeCol)
+                val code=if(codeCol>=0) v(row,codeCol) else ""
                 if(code.isNotBlank() && !code.equals(part.code,true)) { otherPart++; continue }
                 val name=v(row,operationCol)
                 if(name.isBlank()) { skipped++; continue }
