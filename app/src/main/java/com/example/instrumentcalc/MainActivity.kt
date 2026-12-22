@@ -52,12 +52,15 @@ class MainActivity : Activity() {
     }
     private fun text(s: String) { root.addView(TextView(this).apply { text=s; textSize=15f; setTextColor(0xFF263746.toInt()); setPadding(8,7,8,7) }) }
     private fun toast(s: String) = Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+    private fun dp(value:Int):Int = (value * resources.displayMetrics.density + 0.5f).toInt()
     private fun scrollPage() {
+        window.statusBarColor = 0xFF063575.toInt()
+        window.navigationBarColor = 0xFF073B78.toInt()
         val outer = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(0xFFEAF2FF.toInt()) }
         val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(16,14,16,18); setBackgroundColor(0xFFEAF2FF.toInt()) }
+        val content = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(18)); setBackgroundColor(0xFFEAF2FF.toInt()) }
         scroll.addView(content); outer.addView(scroll, LinearLayout.LayoutParams(-1,0,1f))
-        val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(4,8,4,8); setBackgroundColor(0xFF073B78.toInt()); elevation=8f }
+        val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(6),dp(4),dp(6)); setBackgroundColor(0xFF073B78.toInt()); elevation=8f }
         fun navItem(icon:String,label:String,action:()->Unit) {
             nav.addView(LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER
@@ -76,44 +79,46 @@ class MainActivity : Activity() {
             background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF063575.toInt(),0xFF1264B5.toInt())); elevation=4f
         }
         top.addView(TextView(this).apply {
-            text="⚙\nВЫДАЧА\nИНСТРУМЕНТА"; textSize=19f; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
+            text="ВЫДАЧА ИНСТРУМЕНТА"; textSize=17f; maxLines=2; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
             gravity=android.view.Gravity.CENTER_VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
         })
         top.addView(Button(this).apply {
-            text="▦  Экспорт\nв Excel"; textSize=12f; isAllCaps=false; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF073B78.toInt())
-            background=GradientDrawable().apply{setColor(0xFFF4F8FF.toInt());cornerRadius=20f}; setPadding(12,10,12,10); setOnClickListener{exportDatabase()}
+            text="▦ Excel"; textSize=12f; minHeight=dp(44); isAllCaps=false; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF073B78.toInt())
+            background=GradientDrawable().apply{setColor(0xFFF4F8FF.toInt());cornerRadius=20f}; setPadding(dp(10),dp(8),dp(10),dp(8)); setOnClickListener{exportDatabase()}
         })
         content.addView(top); content.addView(Space(this).apply{minimumHeight=12})
     }
     private fun dashboardRow(a:String,ad:String,af:()->Unit,b:String,bd:String,bf:()->Unit) {
-        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; layoutParams=LinearLayout.LayoutParams(-1,118) }
         fun add(label:String,detail:String,icon:String,action:()->Unit) {
             val card=LinearLayout(this).apply {
-                orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(10,12,8,12)
-                background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=22f;setStroke(2,0xFFC5DAFA.toInt())}
-                elevation=3f; layoutParams=LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(4,5,4,5)}; setOnClickListener{action()}
+                orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14),dp(12),dp(12),dp(12)); minimumHeight=dp(76)
+                background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFFC5DAFA.toInt())}
+                elevation=dp(2).toFloat(); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(4),0,dp(4))}
+                setOnClickListener{action()}
             }
-            card.addView(TextView(this).apply{text=icon;textSize=32f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(48,-2)})
-            val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-            words.addView(TextView(this).apply{text=label;textSize=15f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
-            words.addView(TextView(this).apply{text=detail;textSize=11f;setTextColor(0xFF24446F.toInt());setPadding(0,5,0,0)})
-            card.addView(words); card.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())}); row.addView(card)
+            card.addView(TextView(this).apply{text=icon;textSize=27f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(dp(42),-2)})
+            val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(8),0,dp(4),0)}
+            words.addView(TextView(this).apply{text=label;textSize=16f;maxLines=2;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
+            words.addView(TextView(this).apply{text=detail;textSize=12f;maxLines=3;setTextColor(0xFF24446F.toInt());setPadding(0,dp(3),0,0)})
+            card.addView(words); card.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())})
+            root.addView(card)
         }
-        add(a,ad,"▣",af); add(b,bd,"⚙",bf); root.addView(row)
+        add(a,ad,"▣",af); add(b,bd,"⚙",bf)
     }
     private fun home() {
         scrollPage()
         val hero=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(18,18,14,18)
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16),dp(16),dp(12),dp(16))
             background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF062C63.toInt(),0xFF1675CE.toInt())).apply{cornerRadius=22f}
-            layoutParams=LinearLayout.LayoutParams(-1,142).apply{setMargins(0,0,0,14)}; elevation=3f
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,0,0,dp(10))}; elevation=dp(3).toFloat()
         }
         hero.addView(LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
-            addView(TextView(this@MainActivity).apply{text="ТОЧНЫЙ РАСЧЁТ\nИНСТРУМЕНТА";textSize=19f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)})
+            addView(TextView(this@MainActivity).apply{text="УЧЁТ И ВЫДАЧА\nИНСТРУМЕНТА";textSize=18f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)})
             addView(TextView(this@MainActivity).apply{text="для вашего производства";textSize=14f;setTextColor(0xFFDCEBFF.toInt());setPadding(0,7,0,0)})
         })
-        hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=42f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(100,-1)})
+        hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=32f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(dp(64),dp(64))})
         root.addView(hero)
         dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
