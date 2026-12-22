@@ -177,21 +177,7 @@ class MainActivity : Activity() {
         root.addView(hero)
         dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
-        val calcCard=LinearLayout(this).apply {
-            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(14),dp(12),dp(12),dp(12)); minimumHeight=dp(76)
-            background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFFC5DAFA.toInt())}
-            elevation=dp(2).toFloat(); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(4),0,dp(4))}
-            setOnClickListener{issueCalculationPage()}
-        }
-        calcCard.addView(TextView(this).apply{text="▤";textSize=27f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(dp(42),-2)})
-        calcCard.addView(LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; layoutParams=LinearLayout.LayoutParams(0,-2,1f); setPadding(dp(8),0,dp(4),0)
-            addView(TextView(this@MainActivity).apply{text="Расчёт выдачи инструмента";textSize=16f;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
-            addView(TextView(this@MainActivity).apply{text="Расчёт потребности по плану";textSize=12f;setTextColor(0xFF24446F.toInt());setPadding(0,dp(3),0,0)})
-        })
-        calcCard.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())})
-        root.addView(calcCard)
+        dashboardRow("Склад","Склады и остатки инструмента",{warehousePage()},"Расчёт выдачи","Потребность и наличие",{issueCalculationPage()})
         title("Статистика базы")
         val partCount=db.parts().size; val toolCount=db.allTools().size
         val operationCount=db.parts().sumOf { db.operations(it.id).size }
@@ -573,6 +559,83 @@ class MainActivity : Activity() {
         btn("Общая база инструментов") { toolLibraryPage() }
         btn("Главное меню") { home() }
     }
+    private fun warehousePage() {
+        scrollPage(); title("Склад")
+        text("Создавайте отдельные склады и ведите остатки инструмента по каждому из них.")
+        btn("Создать склад") {
+            val field=EditText(this).apply { hint="Например, Склад 1"; setSingleLine(true) }
+            AlertDialog.Builder(this).setTitle("Новый склад").setView(field)
+                .setNegativeButton("Отмена",null).setPositiveButton("Создать") { _,_ ->
+                    val name=field.text.toString().trim()
+                    if(name.isBlank()) toast("Введите название склада")
+                    else try { db.createWarehouse(name); warehousePage() } catch(e:Exception) { toast("Склад с таким названием уже существует") }
+                }.show()
+        }
+        val warehouses=db.warehouses()
+        if(warehouses.isEmpty()) text("Складов пока нет. Создайте первый склад.")
+        warehouses.forEach { w ->
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12))
+                background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(14).toFloat(); setStroke(dp(1),0xFFB7D7E8.toInt()) }
+                layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(5),0,dp(5)) }
+            }
+            card.addView(TextView(this).apply { text=w.name; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF075B64.toInt()) })
+            val count=db.warehouseStock(w.id).sumOf { it.quantity }
+            card.addView(TextView(this).apply { text="Позиций: ${db.warehouseStock(w.id).size} · Всего единиц: $count"; textSize=13f; setTextColor(0xFF31566A.toInt()); setPadding(0,dp(4),0,dp(6)) })
+            card.addView(Button(this).apply { text="Открыть склад"; isAllCaps=false; setOnClickListener { warehouseDetailPage(w.id) } })
+            card.addView(Button(this).apply { text="Удалить склад"; isAllCaps=false; setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setTitle("Удалить склад?")
+                    .setMessage("Остатки этого склада будут удалены.")
+                    .setNegativeButton("Отмена",null).setPositiveButton("Удалить") { _,_ -> db.deleteWarehouse(w.id); warehousePage() }.show()
+            } })
+            root.addView(card)
+        }
+        btn("Назад") { home() }
+    }
+    private fun warehouseDetailPage(warehouseId:Long) {
+        val warehouse=db.warehouses().firstOrNull { it.id==warehouseId } ?: return warehousePage()
+        scrollPage(); title(warehouse.name)
+        btn("Добавить инструмент из общей базы") {
+            val tools=db.allTools()
+            if(tools.isEmpty()) toast("Сначала создайте карточки инструментов")
+            else {
+                scrollPage(); title("Добавить инструмент на склад")
+                searchPicker("Поиск по артикулу или названию",tools,{"${it.article} — ${it.name} (${it.manufacturer})"}) { tool ->
+                    val qty=input("Количество для добавления",true).text.toString().toIntOrNull() ?: 0
+                    if(qty<=0) toast("Введите количество больше нуля")
+                    else { db.changeStock(warehouseId,tool.id,qty); warehouseDetailPage(warehouseId) }
+                }
+                btn("Назад") { warehouseDetailPage(warehouseId) }
+            }
+        }
+        val stocks=db.warehouseStock(warehouseId)
+        if(stocks.isEmpty()) text("На складе пока нет инструментов.")
+        stocks.forEach { stock ->
+            val tool=db.toolById(stock.toolId) ?: return@forEach
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(10))
+                background=GradientDrawable().apply { setColor(0xFFE6FAF8.toInt()); cornerRadius=dp(12).toFloat(); setStroke(dp(1),0xFF65C8C0.toInt()) }
+                layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(5),0,dp(5)) }
+            }
+            card.addView(TextView(this).apply { text="${tool.article} — ${tool.name}"; textSize=15f; typeface=Typeface.DEFAULT_BOLD; setTextColor(0xFF07545B.toInt()) })
+            card.addView(TextView(this).apply { text="Производитель: ${tool.manufacturer}\nКоличество: ${stock.quantity} шт."; textSize=14f; setTextColor(0xFF174B50.toInt()); setPadding(0,dp(4),0,dp(5)) })
+            val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            actions.addView(Button(this@MainActivity).apply { text="+ Пополнить"; isAllCaps=false; layoutParams=LinearLayout.LayoutParams(0,-2,1f); setOnClickListener { changeWarehouseStockDialog(warehouseId,tool.id,true) } })
+            actions.addView(Button(this@MainActivity).apply { text="− Списать"; isAllCaps=false; layoutParams=LinearLayout.LayoutParams(0,-2,1f); setOnClickListener { changeWarehouseStockDialog(warehouseId,tool.id,false) } })
+            card.addView(actions); root.addView(card)
+        }
+        btn("Назад к складам") { warehousePage() }
+    }
+    private fun changeWarehouseStockDialog(warehouseId:Long,toolId:Long,add:Boolean) {
+        val field=EditText(this).apply { hint="Количество"; inputType=android.text.InputType.TYPE_CLASS_NUMBER }
+        AlertDialog.Builder(this).setTitle(if(add) "Пополнить остаток" else "Списать со склада").setView(field)
+            .setNegativeButton("Отмена",null).setPositiveButton(if(add) "Пополнить" else "Списать") { _,_ ->
+                val qty=field.text.toString().toIntOrNull() ?: 0
+                if(qty<=0) toast("Введите количество больше нуля")
+                else try { db.changeStock(warehouseId,toolId,if(add) qty else -qty); warehouseDetailPage(warehouseId) }
+                catch(e:Exception) { toast(e.message ?: "Не удалось изменить остаток") }
+            }.show()
+    }
     private fun issueCalculationPage() {
         scrollPage(); title("Расчёт выдачи инструмента")
         text("Выберите деталь и операцию через поиск, укажите количество деталей. Формула: количество деталей × стойкость × 1,10.")
@@ -608,8 +671,10 @@ class MainActivity : Activity() {
                     var total=0
                     tools.forEachIndexed { index,t ->
                         val need=needs[index]; total+=need
+                        val stockRows=db.stockForTool(t.id)
+                        val stockText=if(stockRows.isEmpty()) "На складах: нет данных" else "Остатки по складам:\n"+stockRows.joinToString("\n") { "${it.warehouseName}: ${it.quantity} шт." }+"\nВсего на складах: ${db.totalStock(t.id)} шт."
                         result.addView(TextView(this).apply {
-                            text="${t.article} — ${t.name}\nСтойкость: ${formatLife(t.durability)}\nКоличество к выдаче: $need шт."
+                            text="${t.article} — ${t.name}\nСтойкость: ${formatLife(t.durability)}\nКоличество к выдаче: $need шт.\n$stockText"
                             textSize=15f; setTextColor(0xFF102E52.toInt()); setPadding(dp(12),dp(12),dp(12),dp(12))
                             background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(12).toFloat(); setStroke(dp(1),0xFFD0DFF2.toInt()) }
                             layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(4),0,dp(4)) }
