@@ -176,7 +176,7 @@ class MainActivity : Activity() {
         hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=32f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(dp(64),dp(64))})
         root.addView(hero)
         dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{operationsPage()})
-        dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
+        dashboardRow("Инструменты","Общая база и поиск",{toolsPage()},"Заказы","Планы и расчёты",{orderPage()})
         dashboardRow("Склад","Склады и остатки инструмента",{warehousePage()},"Расчёт выдачи","Потребность и наличие",{issueCalculationPage()})
         title("Статистика базы")
         val partCount=db.parts().size; val toolCount=db.allTools().size
@@ -516,19 +516,27 @@ class MainActivity : Activity() {
         btn("Открыть общую базу инструментов") { toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
     }
+    // Первый уровень раздела «Инструменты»: карточки в том же стиле, что и главное меню.
+    private fun toolsPage() {
+        scrollPage(); title("ИНСТРУМЕНТЫ")
+        text("Выберите нужный раздел")
+        dashboardRow("Создать карточку инструмента","Добавить новый инструмент в общий каталог",{editToolPage(null)},
+            "База инструментов","Просмотр, поиск и редактирование карточек",{toolLibraryPage()})
+        dashboardSingleCard("Назад","Вернуться на главный экран","⌂") { home() }
+    }
+    // База инструментов: поиск и список существующих карточек.
     private fun toolLibraryPage() {
-        scrollPage(); title("Общая база инструментов")
+        scrollPage(); title("БАЗА ИНСТРУМЕНТОВ")
         val q=input("Поиск по артикулу или наименованию")
         btn("Найти") {
             val term=q.text.toString().trim()
-            val found=if(term.isBlank()) db.allTools() else db.allTools().filter { it.article.contains(term,true) || it.name.contains(term,true) }
+            val found=if(term.isBlank()) db.allTools() else db.allTools().filter { it.article.contains(term,true) || it.name.contains(term,true) || it.manufacturer.contains(term,true) }
             showToolLibrary(found)
         }
         btn("Показать все инструменты") { showToolLibrary(db.allTools()) }
-        btn("Создать карточку инструмента") { editToolPage(null) }
         btn("Импортировать список инструментов из Excel") { importToolCatalog() }
         showToolLibrary(db.allTools())
-        btn("Назад") { home() }
+        btn("Назад") { toolsPage() }
     }
     private fun showToolLibrary(items:List<Tool>) {
         title("Карточки: ${items.size}")
