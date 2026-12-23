@@ -61,7 +61,14 @@ class MainActivity : Activity() {
                     results.addView(Button(this@MainActivity).apply {
                         text=label(item); isAllCaps=false; setTextColor(0xFF073B78.toInt())
                         background=GradientDrawable().apply { setColor(Color.WHITE); cornerRadius=dp(10).toFloat(); setStroke(dp(1),0xFFC5DAFA.toInt()) }
-                        setOnClickListener { onSelect(item) }
+                        setOnClickListener {
+                            val imm=getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            imm.hideSoftInputFromWindow(field.windowToken,0)
+                            field.clearFocus()
+                            onSelect(item)
+                            field.setText("")
+                            results.removeAllViews()
+                        }
                     })
                 }
             }
@@ -694,9 +701,16 @@ class MainActivity : Activity() {
             else {
                 scrollPage(); title("Добавить инструмент на склад")
                 var selectedTool:Tool?=null
+                val selectedLabel=TextView(this).apply {
+                    text="Инструмент не выбран"; textSize=14f; setTextColor(0xFF075B64.toInt())
+                    setPadding(dp(10),dp(8),dp(10),dp(8))
+                    background=GradientDrawable().apply { setColor(0xFFE6FAF8.toInt()); cornerRadius=dp(8).toFloat(); setStroke(dp(1),0xFF65C8C0.toInt()) }
+                }
+                root.addView(selectedLabel)
                 searchPicker("Поиск по артикулу или названию",tools,{"${it.article} — ${it.name} (${it.manufacturer})"}) { tool ->
                     selectedTool=tool
-                    toast("Выбран инструмент: ${tool.name}")
+                    selectedLabel.text="Выбран: ${tool.article} — ${tool.name}"
+                    toast("Инструмент выбран. Укажите количество и нажмите «Добавить выбранный инструмент».")
                 }
                 val amount=input("Количество для добавления",true)
                 btn("Добавить выбранный инструмент") {
@@ -704,7 +718,11 @@ class MainActivity : Activity() {
                     val qty=amount.text.toString().toIntOrNull() ?: 0
                     if(tool==null) toast("Сначала выберите инструмент из результатов поиска")
                     else if(qty<=0) toast("Введите количество больше нуля")
-                    else { db.changeStock(warehouseId,tool.id,qty); warehouseDetailPage(warehouseId) }
+                    else try {
+                        db.changeStock(warehouseId,tool.id,qty)
+                        toast("Инструмент добавлен на склад")
+                        warehouseDetailPage(warehouseId)
+                    } catch(e:Exception) { toast(e.message ?: "Не удалось добавить инструмент на склад") }
                 }
                 btn("Назад") { warehouseDetailPage(warehouseId) }
             }
