@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         })
         hero.addView(TextView(this).apply{text="⚙\n🔩";textSize=32f;gravity=android.view.Gravity.CENTER;setTextColor(Color.WHITE);layoutParams=LinearLayout.LayoutParams(dp(64),dp(64))})
         root.addView(hero)
-        dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{structurePage()})
+        dashboardRow("Детали","Управление деталями",{partsPage()},"Операции","Деталь → операция → инструмент",{operationsPage()})
         dashboardRow("Инструменты","Общая база и поиск",{toolLibraryPage()},"Заказы","Планы и расчёты",{orderPage()})
         dashboardRow("Склад","Склады и остатки инструмента",{warehousePage()},"Расчёт выдачи","Потребность и наличие",{issueCalculationPage()})
         title("Статистика базы")
@@ -331,9 +331,37 @@ class MainActivity : Activity() {
                 else { db.addOperation(partId,name); toast("Операция добавлена к детали"); partPage(partId) }
             }.show()
     }
+    // Меню раздела «Операции» в том же карточном стиле, что и раздел «Детали».
+    private fun operationsPage() {
+        scrollPage(); title("ОПЕРАЦИИ")
+        text("Выберите нужный раздел")
+        dashboardRow("Привязать к детали операцию","Выбрать деталь и создать для неё операцию",{structurePage()},
+            "Созданные операции","Просмотр операций, уже добавленных к деталям",{createdOperationsPage()})
+        dashboardRow("Назад","Вернуться на главный экран",{home()},
+            "","",{})
+    }
+    // Список всех операций, сгруппированный по деталям-владельцам.
+    private fun createdOperationsPage() {
+        scrollPage(); title("СОЗДАННЫЕ ОПЕРАЦИИ")
+        val parts=db.parts()
+        var total=0
+        parts.forEach { part ->
+            val ops=db.operations(part.id)
+            if(ops.isNotEmpty()) {
+                title("ДЕТАЛЬ: ${part.code} — ${part.name}")
+                ops.forEach { op ->
+                    total++
+                    val count=db.toolsForOperation(op.id).size
+                    btn("⚙  ${op.name}  ·  Инструментов: $count") { operationPage(op.id,part.id) }
+                }
+            }
+        }
+        if(total==0) text("Созданных операций пока нет. Используйте «Привязать к детали операцию».")
+        btn("Назад") { operationsPage() }
+    }
     private fun structurePage(initialPartId:Long=selectedPartId) {
         scrollPage()
-        title("ТЕХНОЛОГИЧЕСКАЯ СТРУКТУРА")
+        title("ПРИВЯЗАТЬ ОПЕРАЦИЮ К ДЕТАЛИ")
         text("Порядок работы: 1. Выберите деталь. 2. Создайте операцию. 3. Откройте операцию и назначьте инструменты из общей базы.")
         val parts=db.parts()
         if(parts.isEmpty()) {
