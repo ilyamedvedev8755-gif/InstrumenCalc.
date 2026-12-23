@@ -29,10 +29,10 @@ jobs:
         run: gradle assembleDebug
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Расчёт-потребности-инструмента-v11.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Расчёт-потребности-инструмента-v12.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Расчёт-потребности-инструмента-v11-APK
-          path: app/build/outputs/apk/debug/Расчёт-потребности-инструмента-v11.apk
+          name: Расчёт-потребности-инструмента-v12-APK
+          path: app/build/outputs/apk/debug/Расчёт-потребности-инструмента-v12.apk
