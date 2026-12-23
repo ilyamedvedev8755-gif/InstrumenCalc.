@@ -331,14 +331,28 @@ class MainActivity : Activity() {
                 else { db.addOperation(partId,name); toast("Операция добавлена к детали"); partPage(partId) }
             }.show()
     }
+    private fun dashboardSingleCard(label:String,detail:String,icon:String,action:()->Unit) {
+        val card=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(14),dp(12),dp(12),dp(12)); minimumHeight=dp(76)
+            background=GradientDrawable().apply{setColor(0xFFFDFEFF.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFFC5DAFA.toInt())}
+            elevation=dp(2).toFloat(); layoutParams=LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(4),0,dp(4))}
+            setOnClickListener{action()}
+        }
+        card.addView(TextView(this).apply{text=icon;textSize=27f;gravity=android.view.Gravity.CENTER;setTextColor(0xFF1264C5.toInt());layoutParams=LinearLayout.LayoutParams(dp(42),-2)})
+        val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(8),0,dp(4),0)}
+        words.addView(TextView(this).apply{text=label;textSize=16f;maxLines=2;typeface=Typeface.DEFAULT_BOLD;setTextColor(0xFF071D43.toInt())})
+        words.addView(TextView(this).apply{text=detail;textSize=12f;maxLines=3;setTextColor(0xFF24446F.toInt());setPadding(0,dp(3),0,0)})
+        card.addView(words); card.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(0xFF0D55AC.toInt())})
+        root.addView(card)
+    }
     // Меню раздела «Операции» в том же карточном стиле, что и раздел «Детали».
     private fun operationsPage() {
         scrollPage(); title("ОПЕРАЦИИ")
         text("Выберите нужный раздел")
         dashboardRow("Привязать к детали операцию","Выбрать деталь и создать для неё операцию",{structurePage()},
             "Созданные операции","Просмотр операций, уже добавленных к деталям",{createdOperationsPage()})
-        dashboardRow("Назад","Вернуться на главный экран",{home()},
-            "","",{})
+        dashboardSingleCard("Назад","Вернуться на главный экран","‹") { home() }
     }
     // Список всех операций, сгруппированный по деталям-владельцам.
     private fun createdOperationsPage() {
