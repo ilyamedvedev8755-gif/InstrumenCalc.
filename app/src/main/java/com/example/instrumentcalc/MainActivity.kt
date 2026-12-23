@@ -235,17 +235,38 @@ class MainActivity : Activity() {
         text("Данные хранятся локально на устройстве. Для переноса используйте экспорт Excel или резервную копию базы.")
         btn("Главное меню") { home() }
     }
+    // Первый уровень раздела «Детали»: навигационные карточки в стиле главного меню.
     private fun partsPage() {
-        scrollPage(); title("База деталей")
-        val code=input("Обозначение детали"); val name=input("Наименование детали"); val material=input("Материал")
+        scrollPage(); title("ДЕТАЛИ")
+        text("Выберите нужный раздел")
+        dashboardRow("База деталей","Просмотр и открытие созданных деталей",{partsListPage()},
+            "Создать деталь","Добавить новую деталь в базу",{createPartPage()})
+        dashboardRow("Назад","Вернуться на главный экран",{home()},
+            "Импорт деталей из Excel","Загрузить список деталей из файла",{importParts()})
+    }
+    // Второй уровень: только список уже созданных деталей.
+    private fun partsListPage() {
+        scrollPage(); title("БАЗА ДЕТАЛЕЙ")
+        val parts=db.parts()
+        if(parts.isEmpty()) text("База пока пуста. Создайте первую деталь.")
+        else parts.forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
+        btn("Назад") { partsPage() }
+    }
+    // Отдельная форма создания детали.
+    private fun createPartPage() {
+        scrollPage(); title("СОЗДАТЬ ДЕТАЛЬ")
+        val code=input("Обозначение детали")
+        val name=input("Наименование детали")
+        val material=input("Материал")
         btn("Сохранить деталь") {
             if(code.text.isBlank() || name.text.isBlank()) toast("Укажите обозначение и наименование")
-            else { db.addPart(code.text.toString(),name.text.toString(),material.text.toString()); toast("Деталь сохранена"); partsPage() }
+            else {
+                db.addPart(code.text.toString().trim(),name.text.toString().trim(),material.text.toString().trim())
+                toast("Деталь сохранена")
+                partsListPage()
+            }
         }
-        btn("Импорт деталей из Excel") { importParts() }
-        title("Существующие детали")
-        db.parts().forEach { p -> btn("${p.code} — ${p.name}") { partPage(p.id) } }
-        btn("Назад") { home() }
+        btn("Назад") { partsPage() }
     }
     private fun editPartPage(partId:Long) {
         val p=db.parts().firstOrNull{it.id==partId} ?: return partsPage()
@@ -983,7 +1004,7 @@ class MainActivity : Activity() {
             }
             wb.close()
             toast("Импорт деталей завершён: добавлено $added, обновлено $updated, пропущено $skipped")
-            partsPage()
+            partsListPage()
         } catch(e:Exception) { toast("Ошибка импорта деталей: ${e.message}") }
     }
     private fun importOperationsWorkbook(uri:Uri,partId:Long) {
