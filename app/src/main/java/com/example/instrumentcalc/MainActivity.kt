@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private val importPartsCode = 306
     private val importOperationsCode = 307
     private var importOperationsPartId = -1L
+    private var toolLibraryBack: (() -> Unit)? = null
+    private var toolFormBack: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -520,43 +522,61 @@ class MainActivity : Activity() {
             card.addView(controls)
             root.addView(card)
         }
-        btn("Открыть общую базу инструментов") { toolLibraryPage() }
+        btn("Открыть общую базу инструментов") { toolLibraryBack = { operationPage(opId,partId) }; toolLibraryPage() }
         btn("Назад к детали") { partPage(partId) }
     }
     // Первый уровень раздела «Инструменты»: карточки в том же стиле, что и главное меню.
     private fun toolsPage() {
         scrollPage(); title("ИНСТРУМЕНТЫ")
         text("Выберите нужный раздел")
-        dashboardRow("Создать карточку инструмента","Добавить новый инструмент в общий каталог",{editToolPage(null)},
-            "База инструментов","Просмотр, поиск и редактирование карточек",{toolLibraryPage()})
+        dashboardRow("Создать карточку инструмента","Добавить новый инструмент в общий каталог",{toolFormBack = { toolsPage() }; editToolPage(null)},
+            "База инструментов","Просмотр, поиск и редактирование карточек",{toolLibraryBack = { toolsPage() }; toolLibraryPage()})
         dashboardSingleCard("Назад","Вернуться на главный экран","⌂") { home() }
     }
-    // База инструментов: поиск и список существующих карточек.
+    // База инструментов с фильтрацией по мере ввода.
     private fun toolLibraryPage() {
         scrollPage(); title("БАЗА ИНСТРУМЕНТОВ")
-        val q=input("Поиск по артикулу или наименованию")
-        btn("Найти") {
-            val term=q.text.toString().trim()
-            val found=if(term.isBlank()) db.allTools() else db.allTools().filter { it.article.contains(term,true) || it.name.contains(term,true) || it.manufacturer.contains(term,true) }
-            showToolLibrary(found)
-        }
-        btn("Показать все инструменты") { showToolLibrary(db.allTools()) }
-        btn("Импортировать список инструментов из Excel") { importToolCatalog() }
-        showToolLibrary(db.allTools())
-        btn("Назад") { toolsPage() }
-    }
-    private fun showToolLibrary(items:List<Tool>) {
-        title("Карточки: ${items.size}")
-        if(items.isEmpty()) text("В базе пока нет инструментов.")
-        items.forEach { t ->
-            root.addView(Button(this).apply {
-                text="${t.article} — ${t.name} (${t.manufacturer})"; textSize=15f; isAllCaps=false; setTextColor(0xFF073B45.toInt())
-                background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF73D6D0.toInt(),0xFF42BDB6.toInt())).apply { cornerRadius=dp(14).toFloat() }
-                setPadding(dp(16),dp(14),dp(16),dp(14))
-                layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(5),0,dp(5)) }
-                setOnClickListener { toolCardPage(t.id) }
+        val query=input("Поиск по артикулу, наименованию или производителю")
+        val results=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+        root.addView(results)
+        fun render(term:String) {
+            results.removeAllViews()
+            val all=db.allTools()
+            val q=term.trim()
+            val found=if(q.isBlank()) all else all.filter {
+                it.article.contains(q,true) || it.name.contains(q,true) ||
+                    it.manufacturer.contains(q,true) || it.designation.contains(q,true)
+            }
+            results.addView(TextView(this).apply {
+                text="Карточки: ${found.size}"; textSize=17f; typeface=Typeface.DEFAULT_BOLD
+                setTextColor(0xFF123B68.toInt()); setPadding(4,dp(12),4,dp(8))
             })
+            if(found.isEmpty()) {
+                results.addView(TextView(this).apply {
+                    text=if(q.isBlank()) "В базе пока нет инструментов." else "По запросу «$q» ничего не найдено."
+                    textSize=14f; setTextColor(0xFF31566A.toInt()); setPadding(dp(8),dp(8),dp(8),dp(8))
+                })
+            }
+            found.forEach { t ->
+                results.addView(Button(this).apply {
+                    text="${t.article} — ${t.name} (${t.manufacturer})"; textSize=15f; isAllCaps=false
+                    setTextColor(0xFF073B45.toInt())
+                    background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(0xFF73D6D0.toInt(),0xFF42BDB6.toInt())).apply { cornerRadius=dp(14).toFloat() }
+                    setPadding(dp(16),dp(14),dp(16),dp(14))
+                    layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(5),0,dp(5)) }
+                    setOnClickListener { toolCardPage(t.id) }
+                })
+            }
         }
+        query.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { render(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s:android.text.Editable?) {}
+        })
+        btn("Показать все инструменты") { query.setText(""); render("") }
+        btn("Импортировать список инструментов из Excel") { importToolCatalog() }
+        render("")
+        btn("Назад") { (toolLibraryBack ?: { toolsPage() }).invoke() }
     }
     private fun createAndAttachTool(opId:Long,partId:Long) {
         scrollPage()
@@ -611,7 +631,7 @@ class MainActivity : Activity() {
                 toolCardPage(id)
             }
         }
-        btn("Отмена") { if(old!=null)toolCardPage(old.id) else toolLibraryPage() }
+        btn("Назад") { (toolFormBack ?: if(old!=null) ({ toolCardPage(old.id) }) else ({ toolsPage() })).invoke() }
     }
     private fun toolSearchPage() {
         scrollPage(); title("Поиск инструмента по артикулу")
