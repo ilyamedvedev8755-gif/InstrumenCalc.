@@ -617,6 +617,7 @@ class MainActivity : Activity() {
     }
     private fun editToolPage(toolId:Long?) {
         val old=toolId?.let { db.toolById(it) }
+        if(old!=null) toolFormBack = { toolCardPage(old.id) }
         scrollPage(); title(if(old==null) "Новая карточка инструмента" else "Изменить карточку инструмента")
         val name=input("Наименование инструмента").apply { setText(old?.name ?: "") }
         val article=input("Артикул инструмента").apply { setText(old?.article ?: "") }
